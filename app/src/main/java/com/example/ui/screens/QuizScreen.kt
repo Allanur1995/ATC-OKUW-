@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,19 +19,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.i18n.LocalAppStrings
 import com.example.model.QuizQuestion
 import com.example.ui.theme.*
 
 @Composable
 fun QuizScreen(
     questions: List<QuizQuestion>,
-    score: Int,
-    onCorrectAnswer: () -> Unit,
+    totalRatingScore: Long,
+    sessionScore: Int,
+    pointsMessage: String?,
+    onQuestionAnswered: (QuizQuestion, Boolean) -> Unit,
     onBack: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var currentIndex by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<Int?>(null) }
     var showAnswer by remember { mutableStateOf(false) }
+    var showQuickRef by remember { mutableStateOf(false) }
 
     val q = questions.getOrNull(currentIndex)
 
@@ -53,34 +59,60 @@ fun QuizScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = s.backDesc,
                         tint = RadarCyan
                     )
                 }
                 Column {
                     Text(
-                        text = "ICAO / UTAM SYNAG",
+                        text = s.quizTitle,
                         style = MaterialTheme.typography.titleLarge,
                         color = RadarCyan
                     )
                     Text(
-                        text = "Awiadispetçer Hünär Testleri",
+                        text = s.quizSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = RadarTextGray
                     )
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { showQuickRef = true },
+                    modifier = Modifier.size(36.dp).testTag("quiz_quick_ref_btn")
+                ) {
+                    Icon(Icons.Default.MenuBook, contentDescription = s.quickRefBtnShort, tint = RadarAmber)
+                }
+                Surface(
+                    color = AtcSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = "$totalRatingScore ($sessionScore)",
+                        color = RadarGreen,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        if (!pointsMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
             Surface(
-                color = AtcSurface,
+                color = RadarGreen.copy(alpha = 0.16f),
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.45f))
+                border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth().testTag("quiz_points_banner")
             ) {
                 Text(
-                    text = "Bal: $score",
+                    text = "★ $pointsMessage",
                     color = RadarGreen,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                 )
             }
         }
@@ -149,9 +181,7 @@ fun QuizScreen(
                                 if (!showAnswer) {
                                     selectedOption = index
                                     showAnswer = true
-                                    if (index == q.correctIndex) {
-                                        onCorrectAnswer()
-                                    }
+                                    onQuestionAnswered(q, index == q.correctIndex)
                                 }
                             }
                             .testTag("quiz_option_$index"),
@@ -194,7 +224,7 @@ fun QuizScreen(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = if (passed) "✓ DOGRY (Correct)" else "✗ ÝALŇYŞ (Incorrect)",
+                            text = if (passed) "✓ DOGRY (+10 bal)" else "✗ ÝALŇYŞ (Incorrect)",
                             color = if (passed) RadarGreen else RadarRed,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
@@ -213,9 +243,13 @@ fun QuizScreen(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AtcPrimary)
                 ) {
-                    Text("INDIKI SORAG (Next Question)", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(s.nextQuestionBtn, color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
         }
+    }
+
+    if (showQuickRef) {
+        QuickReferenceBottomSheet(onDismiss = { showQuickRef = false })
     }
 }

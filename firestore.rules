@@ -1,0 +1,109 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.airportIcao is string && data.airportIcao.size() >= 4 && data.airportIcao.size() <= 8 &&
+             data.visibility is string && data.visibility == 'public' &&
+             data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 1000000 &&
+             data.quizCorrectCount is int && data.quizCorrectCount >= 0 && data.quizCorrectCount <= 100000 &&
+             data.phraseologyPassCount is int && data.phraseologyPassCount >= 0 && data.phraseologyPassCount <= 100000 &&
+             data.emergencyPassCount is int && data.emergencyPassCount >= 0 && data.emergencyPassCount <= 100000 &&
+             data.rankTitle is string && data.rankTitle.size() >= 2 && data.rankTitle.size() <= 60;
+    }
+
+    function isValidTrainingLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.module is string && data.module in ['QUIZ', 'PHRASEOLOGY', 'EMERGENCY'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.scoreAwarded is int && data.scoreAwarded >= 0 && data.scoreAwarded <= 500 &&
+             data.passed is bool &&
+             data.protocol is string && data.protocol.size() >= 2 && data.protocol.size() <= 32;
+    }
+
+    // Shared UTAM Dispatcher Leaderboard (No PII stored)
+    match /leaderboard/{userId} {
+      allow get, list: if isSignedIn() && existing().visibility == 'public';
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'airportIcao', 'visibility',
+                         'totalScore', 'quizCorrectCount', 'phraseologyPassCount',
+                         'emergencyPassCount', 'rankTitle', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'airportIcao', 'visibility',
+                         'totalScore', 'quizCorrectCount', 'phraseologyPassCount',
+                         'emergencyPassCount', 'rankTitle', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidLeaderboardEntry(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidLeaderboardEntry(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'airportIcao', 'totalScore',
+                         'quizCorrectCount', 'phraseologyPassCount',
+                         'emergencyPassCount', 'rankTitle', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Private per-user training logs subcollection
+    match /users/{userId}/training_logs/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'module', 'title', 'scoreAwarded',
+                         'passed', 'protocol', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'module', 'title', 'scoreAwarded',
+                         'passed', 'protocol', 'createdAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidTrainingLog(incoming(), userId);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(logId);
+    }
+  }
+}

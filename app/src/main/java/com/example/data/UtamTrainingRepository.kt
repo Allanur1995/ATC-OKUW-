@@ -36,13 +36,145 @@ object UtamTrainingRepository {
         UtamFrequency("ILS 35L / 35R", "IML / IMR", "111.500 / 109.700 MHz", "Instrument Landing System")
     )
 
+    val utamNavaids = listOf(
+        UtamNavaid(
+            ident = "MR",
+            name = "Mary LOM / NDB",
+            frequency = "439.0 kHz",
+            x = 50.3f,
+            y = 53.8f,
+            coordinates = "37°34.3'N 061°54.0'E"
+        ),
+        UtamNavaid(
+            ident = "IML",
+            name = "ILS RWY 35L",
+            frequency = "111.500 MHz",
+            x = 50.0f,
+            y = 50.5f,
+            coordinates = "CRS 350° • GP 3.0°"
+        ),
+        UtamNavaid(
+            ident = "IMR",
+            name = "ILS RWY 35R",
+            frequency = "109.700 MHz",
+            x = 51.0f,
+            y = 50.5f,
+            coordinates = "CRS 350° • RWY 2800m"
+        )
+    )
+
+    // Authentic UTAM AIP waypoints plotted geographically within a 40 NM TMA scope (UTAM ARP = 50f, 50f)
     val utamWaypoints = listOf(
-        UtamWaypoint("TELMI", 22f, 22f, "SID/STAR NW (to UTAA)"),
-        UtamWaypoint("ARKEK", 52f, 15f, "SID/STAR N"),
-        UtamWaypoint("BASVO", 82f, 25f, "SID/STAR NE (to UTAV)"),
-        UtamWaypoint("LUNEB", 85f, 75f, "SID/STAR SE"),
-        UtamWaypoint("NELIN", 48f, 86f, "SID/STAR S"),
-        UtamWaypoint("SADAP", 16f, 74f, "SID/STAR SW")
+        UtamWaypoint("SUVOG", 35.4f, 12.2f, "SID NNW", "38°07'30\"N 061°38'54\"E"),
+        UtamWaypoint("GINET", 13.9f, 31.9f, "SID WNW", "37°51'48\"N 061°17'12\"E"),
+        UtamWaypoint("MIVNA", 11.1f, 38.8f, "SID W", "37°46'19\"N 061°14'31\"E"),
+        UtamWaypoint("SADAP", 9.9f, 45.0f, "SID WSW", "37°41'14\"N 061°13'14\"E"),
+        UtamWaypoint("TELMI", 33.2f, 47.9f, "SID/UTAA", "37°38'58\"N 061°36'52\"E"),
+        UtamWaypoint("BASVO", 18.0f, 74.6f, "SID SW", "37°17'33\"N 061°21'28\"E"),
+        UtamWaypoint("ARKEK", 66.8f, 49.0f, "SID/STAR E", "37°38'09\"N 062°10'43\"E"),
+        UtamWaypoint("LUNEB", 77.4f, 20.2f, "SID/STAR NE", "38°01'08\"N 062°21'28\"E"),
+        UtamWaypoint("XIGRO", 87.9f, 35.8f, "STAR ENE", "37°48'40\"N 062°32'00\"E"),
+        UtamWaypoint("NELIN", 90.2f, 47.5f, "SID/STAR E", "37°39'16\"N 062°34'28\"E"),
+        UtamWaypoint("PEMER", 88.9f, 60.8f, "SID/STAR ESE", "37°28'45\"N 062°33'03\"E"),
+        UtamWaypoint("EKDIN", 82.2f, 74.1f, "SID/STAR SE", "37°17'59\"N 062°26'26\"E"),
+        UtamWaypoint("PESOK", 68.6f, 85.9f, "SID/STAR SSE", "37°08'34\"N 062°12'33\"E")
+    )
+
+    val utamCharts = listOf(
+        // RADAR / TMA
+        UtamChartProcedure(
+            id = "radar_tma",
+            name = "MARY TMA RADAR VECTORING",
+            type = UtamChartType.RADAR,
+            runway = "17R/35L & 17L/35R",
+            waypoints = listOf("TELMI", "ARKEK", "LUNEB", "BASVO"),
+            altitudeConstraint = "TA 6,000 ft / TL FL050 • MVA 2,500 ft",
+            description = "Mary Radar (124.000 MHz): 40 NM TMA surveillance, 5 NM horizontal / 1,000 ft vertical separation."
+        ),
+        // APPROACH
+        UtamChartProcedure(
+            id = "app_ils35l",
+            name = "ILS / DME RWY 35L (IML 111.50)",
+            type = UtamChartType.APPROACH,
+            runway = "35L (3,800m)",
+            waypoints = listOf("MR"),
+            altitudeConstraint = "FAF 8.0 NM at 2,700 ft • DA(H) 928(200) ft • Missed: Climb 4,000 ft",
+            description = "Final Approach Course 350° (3.0° GP). Outer Marker LOM 'MR' 439.0 kHz at 3.0 NM South. HIALS Cat I."
+        ),
+        UtamChartProcedure(
+            id = "app_ils35r",
+            name = "ILS / NDB RWY 35R (IMR 109.70)",
+            type = UtamChartType.APPROACH,
+            runway = "35R (2,800m)",
+            waypoints = listOf("MR"),
+            altitudeConstraint = "IAF 4,000 ft QNH • FAF 2,700 ft • Missed: Climb 4,000 ft to MR",
+            description = "Parallel Runway 35R ILS 109.700 MHz, Course 350°, non-precision NDB fallback via MR 439.0 kHz."
+        ),
+        // ARRIVALS (STAR)
+        UtamChartProcedure(
+            id = "star_luneb35a",
+            name = "LUNEB 35A / 17A (STAR NE)",
+            type = UtamChartType.ARRIVAL,
+            runway = "35L / 17R",
+            waypoints = listOf("LUNEB", "ARKEK", "MR"),
+            altitudeConstraint = "Cross LUNEB FL140+ → ARKEK FL080 → MR 4,000 ft",
+            description = "Northeast arrival corridor via LUNEB & ARKEK for ILS RWY 35L base/final."
+        ),
+        UtamChartProcedure(
+            id = "star_xigro35a",
+            name = "XIGRO 35A / NELIN 35A (STAR E)",
+            type = UtamChartType.ARRIVAL,
+            runway = "35L",
+            waypoints = listOf("NELIN", "ARKEK", "MR"),
+            altitudeConstraint = "Cross NELIN FL120 → ARKEK 6,000 ft → 4,000 ft QNH",
+            description = "Eastern arrival route feeding downwind/base leg to Mary LOM 'MR'."
+        ),
+        UtamChartProcedure(
+            id = "star_ekdin35a",
+            name = "EKDIN 35A / PESOK 35A (STAR SE/SSE)",
+            type = UtamChartType.ARRIVAL,
+            runway = "35L / 35R",
+            waypoints = listOf("EKDIN", "PESOK", "MR"),
+            altitudeConstraint = "Cross EKDIN FL120 → PESOK FL070 → Straight-in RWY 35L",
+            description = "Southeastern arrival connecting straight into 35L localizer course 350°."
+        ),
+        // DEPARTURES (SID)
+        UtamChartProcedure(
+            id = "sid_telmi35d",
+            name = "TELMI 35D / 17D (SID West to UTAA)",
+            type = UtamChartType.DEPARTURE,
+            runway = "35L / 17R",
+            waypoints = listOf("TELMI", "MIVNA"),
+            altitudeConstraint = "Climb RWY HDG 350° to 1,500 ft, turn left direct TELMI FL120+",
+            description = "Standard departure toward Ashgabat (UTAA) via TELMI and MIVNA."
+        ),
+        UtamChartProcedure(
+            id = "sid_suvog35d",
+            name = "SUVOG 35D / GINET 35D (SID NW/N)",
+            type = UtamChartType.DEPARTURE,
+            runway = "35L",
+            waypoints = listOf("SUVOG", "GINET"),
+            altitudeConstraint = "Climb 350° to FL060, proceed direct SUVOG FL160+",
+            description = "Northbound departure corridor via SUVOG / GINET."
+        ),
+        UtamChartProcedure(
+            id = "sid_basvo35d",
+            name = "BASVO 35D / SADAP 35D (SID SW)",
+            type = UtamChartType.DEPARTURE,
+            runway = "35L / 17R",
+            waypoints = listOf("SADAP", "BASVO"),
+            altitudeConstraint = "Climb 350° to 2,500 ft, turn left via SADAP → BASVO",
+            description = "Southwestern departure via TELMI/SADAP sector to BASVO."
+        ),
+        UtamChartProcedure(
+            id = "sid_arkek35d",
+            name = "ARKEK 35D / LUNEB 35D (SID E/NE)",
+            type = UtamChartType.DEPARTURE,
+            runway = "35L",
+            waypoints = listOf("ARKEK", "LUNEB"),
+            altitudeConstraint = "Climb 350° to 2,000 ft, turn right direct ARKEK → LUNEB (UTAV)",
+            description = "Northeastern departure toward Turkmenabat (UTAV) and Tashkent."
+        )
     )
 
     fun initialAircraft(): List<Aircraft> = listOf(
@@ -50,12 +182,12 @@ object UtamTrainingRepository {
             id = "1",
             callsign = "TUA315",
             aircraftType = "B738",
-            x = 46f,
-            y = 42f,
+            x = 43f,
+            y = 44f,
             altitude = 120,
             speed = 260,
-            heading = 330,
-            assignedHeading = 330,
+            heading = 285,
+            assignedHeading = 285,
             assignedAltitude = 120,
             assignedSpeed = 260,
             origin = "UTAM",
@@ -67,31 +199,31 @@ object UtamTrainingRepository {
             id = "2",
             callsign = "THY324",
             aircraftType = "A321",
-            x = 70f,
-            y = 32f,
+            x = 73f,
+            y = 33f,
             altitude = 180,
             speed = 310,
-            heading = 235,
-            assignedHeading = 235,
+            heading = 215,
+            assignedHeading = 215,
             assignedAltitude = 180,
             assignedSpeed = 310,
             origin = "LTFM",
             destination = "UTAM",
-            procedure = "BASVO 35A",
+            procedure = "LUNEB 35A",
             squawk = "3144"
         ),
         Aircraft(
             id = "3",
             callsign = "UZB211",
             aircraftType = "A320",
-            x = 56f,
-            y = 74f,
-            altitude = 80,
-            speed = 220,
-            heading = 350,
-            assignedHeading = 350,
-            assignedAltitude = 80,
-            assignedSpeed = 220,
+            x = 57f,
+            y = 71f,
+            altitude = 60,
+            speed = 210,
+            heading = 345,
+            assignedHeading = 345,
+            assignedAltitude = 60,
+            assignedSpeed = 210,
             origin = "UTTT",
             destination = "UTAM",
             procedure = "ILS RWY 35L",
@@ -102,20 +234,39 @@ object UtamTrainingRepository {
             callsign = "AZQ812",
             aircraftType = "E190",
             x = 24f,
-            y = 64f,
+            y = 66f,
             altitude = 140,
             speed = 240,
-            heading = 75,
-            assignedHeading = 75,
+            heading = 65,
+            assignedHeading = 65,
             assignedAltitude = 140,
             assignedSpeed = 240,
             origin = "UBBB",
             destination = "UTAM",
-            procedure = "SADAP 35A",
+            procedure = "BASVO 35A",
             squawk = "7700",
             isEmergency = true,
             emergencyType = "Hydraulic Low Press"
-        )
+        ),
+        ashgabatInboundAircraft()
+    )
+
+    fun ashgabatInboundAircraft(): Aircraft = Aircraft(
+        id = "5",
+        callsign = "TUA402",
+        aircraftType = "B738",
+        x = 18f,
+        y = 48f,
+        altitude = 110, // FL110 inbound from Ashgabat (UTAA)
+        speed = 280,
+        heading = 95,
+        assignedHeading = 95,
+        assignedAltitude = 110,
+        assignedSpeed = 280,
+        origin = "UTAA",
+        destination = "UTAM",
+        procedure = "TELMI → ILS 35L",
+        squawk = "4122"
     )
 
     val phraseologyDrills = listOf(
@@ -459,5 +610,277 @@ object UtamTrainingRepository {
         FlightStrip("s2", "THY324", "A321/M", "3144", "LTFM BASVO35A UTAM", "35L", "FL350", "ARR ETA 12:32Z", StripStatus.CLEARED),
         FlightStrip("s3", "UZB211", "A320/M", "5520", "UTTT ILS35L UTAM", "35L", "040", "FINAL 6 NM", StripStatus.CLEARED),
         FlightStrip("s4", "TUA702", "B738/M", "4410", "UTAM ARKEK35D UUDD", "35L", "FL360", "STAND 3 REQ START", StripStatus.PENDING)
+    )
+
+    val emergencyScenarios: List<EmergencySimScenario> = listOf(
+        EmergencySimScenario(
+            id = "em_eng_fire",
+            title = "Engine #1 Fire After Takeoff (RWY 35L)",
+            severity = "MAYDAY",
+            callsign = "Turkmenistan 315 (TUA315)",
+            aircraftType = "Boeing 737-800",
+            position = "4 NM North of UTAM climbing 3,500 ft",
+            situationSummary = "Engine #1 fire warning triggered right after departure RWY 35L. Aircraft needs immediate turnback for landing on 3,800m Runway 17R/35L.",
+            pilotTransmission = "\"MAYDAY MAYDAY MAYDAY, Mary Tower, Turkmenistan 315, engine one fire after takeoff, 3,500 feet, requesting immediate return to UTAM!\"",
+            quickStrategyTokens = listOf(
+                "ROGER MAYDAY",
+                "SQUAWK 7700",
+                "TURN LEFT HEADING 170",
+                "CLEARED ILS RUNWAY 17R",
+                "ARFF / FIRE SERVICES ALERTED",
+                "REQUEST POB AND FUEL"
+            ),
+            requiredActions = listOf(
+                EmergencyActionRule(
+                    id = "ack",
+                    label = "Acknowledge Mayday immediately (ROGER MAYDAY)",
+                    regexPattern = "(ROGER\\s+MAYDAY|MAYDAY\\s+ACK|ACKNOWLEDGE)",
+                    hint = "Acknowledge emergency immediately with 'ROGER MAYDAY'."
+                ),
+                EmergencyActionRule(
+                    id = "squawk",
+                    label = "Confirm / assign Squawk 7700",
+                    regexPattern = "7700",
+                    hint = "Verify or instruct transponder Squawk 7700."
+                ),
+                EmergencyActionRule(
+                    id = "return_rwy",
+                    label = "Clear immediate turnback & priority Runway 17R / 35L",
+                    regexPattern = "(17R|35L|HEADING|VECTOR|ILS|LAND|RETURN)",
+                    hint = "Provide immediate turnback vector/clearance for UTAM Runway 17R or 35L."
+                ),
+                EmergencyActionRule(
+                    id = "arff",
+                    label = "Alert Airport Fire & Rescue (ARFF / Crash Crew)",
+                    regexPattern = "(ARFF|FIRE|CRASH|RESCUE|EMERGENCY\\s+SERVICES|POZHAR)",
+                    hint = "Notify UTAM Crash/Fire/Rescue (ARFF) and request POB/fuel remaining."
+                )
+            ),
+            prohibitedActions = listOf(
+                "\\bORBIT\\b|\\bHOLD\\s+AT\\b" to "UNSAFE: Never place an active engine-fire MAYDAY aircraft into a holding pattern!"
+            ),
+            modelResolution = "Turkmenistan 315, Mary Tower, roger Mayday, squawk 7700, turn left heading 170, cleared ILS approach runway 17R, wind 350 degrees 5 MPS, ARFF emergency services alerted. Report POB and fuel remaining."
+        ),
+        EmergencySimScenario(
+            id = "em_low_fuel",
+            title = "Minimum / Emergency Low Fuel Diversion (UTAA → UTAM)",
+            severity = "MAYDAY",
+            callsign = "Turkish 324 (THY324)",
+            aircraftType = "Airbus A321",
+            position = "28 NM NW of UTAM via TELMI at FL140",
+            situationSummary = "Diverted from Ashgabat due to weather. Fuel endurance dropped below 25 minutes; crew declares MAYDAY FUEL.",
+            pilotTransmission = "\"MAYDAY MAYDAY MAYDAY FUEL, Mary Radar, Turkish 324, 28 miles northwest, FL140, 22 minutes fuel remaining, request straight-in UTAM!\"",
+            quickStrategyTokens = listOf(
+                "ROGER MAYDAY",
+                "SQUAWK 7700",
+                "DIRECT UTAM",
+                "DESCEND 4000 FEET QNH 1018",
+                "PRIORITY STRAIGHT-IN ILS RWY 35L",
+                "CLEAR TRAFFIC"
+            ),
+            requiredActions = listOf(
+                EmergencyActionRule(
+                    id = "ack",
+                    label = "Acknowledge Mayday Fuel priority",
+                    regexPattern = "(ROGER\\s+MAYDAY|MAYDAY|PRIORITY)",
+                    hint = "Acknowledge 'ROGER MAYDAY' and grant absolute landing priority."
+                ),
+                EmergencyActionRule(
+                    id = "direct",
+                    label = "Direct routing & descent clearance (4000 ft / QNH / Direct UTAM)",
+                    regexPattern = "(DIRECT|DESCEND|4000|QNH|ILS|35L|17R)",
+                    hint = "Issue direct-to-final routing and continuous descent clearance."
+                ),
+                EmergencyActionRule(
+                    id = "squawk",
+                    label = "Confirm Squawk 7700",
+                    regexPattern = "7700",
+                    hint = "Ensure Squawk 7700 is set for radar priority tracking."
+                ),
+                EmergencyActionRule(
+                    id = "traffic_arff",
+                    label = "Clear conflicting traffic & alert ARFF standby",
+                    regexPattern = "(TRAFFIC|CLEAR\\s+RUNWAY|ARFF|FIRE|RESCUE|ENDURANCE|POB)",
+                    hint = "Hold/vector other traffic out of the path and place ARFF on standby."
+                )
+            ),
+            prohibitedActions = listOf(
+                "\\bHOLD\\b|\\bDELAY\\b|\\bEXPECT\\s+DELAY" to "CRITICAL FUEL HAZARD: Never delay or hold a MAYDAY FUEL aircraft!"
+            ),
+            modelResolution = "Turkish 324, Mary Radar, roger Mayday, squawk 7700, cleared direct UTAM, descend to 4000 feet QNH 1018, cleared straight-in ILS approach runway 35L, number one, traffic cleared, ARFF on standby."
+        ),
+        EmergencySimScenario(
+            id = "em_depressurization",
+            title = "Rapid Cabin Depressurization over ARKEK",
+            severity = "MAYDAY",
+            callsign = "Siberia 504 (S7R504)",
+            aircraftType = "Boeing 737-800",
+            position = "35 NM North of UTAM near ARKEK at FL340",
+            situationSummary = "Cabin altitude warning and rapid decompression in cruise. Pilot needs immediate emergency descent to 10,000 ft / FL100.",
+            pilotTransmission = "\"MAYDAY MAYDAY MAYDAY, Mary Radar, Siberia 504, rapid cabin decompression passing FL320, initiating emergency descent!\"",
+            quickStrategyTokens = listOf(
+                "ROGER MAYDAY",
+                "SQUAWK 7700",
+                "DESCEND FL100",
+                "DIRECT UTAM",
+                "TRAFFIC ALERT ISSUED",
+                "QNH 1018"
+            ),
+            requiredActions = listOf(
+                EmergencyActionRule(
+                    id = "ack",
+                    label = "Acknowledge Mayday & minimize R/T",
+                    regexPattern = "(ROGER\\s+MAYDAY|MAYDAY|STOP\\s+TRANSMITTING)",
+                    hint = "Acknowledge 'ROGER MAYDAY' and keep instructions concise."
+                ),
+                EmergencyActionRule(
+                    id = "descent",
+                    label = "Clear immediate descent to FL100 / 10,000 ft",
+                    regexPattern = "(FL\\s*100|FLIGHT\\s+LEVEL\\s*100|10000|10,000)",
+                    hint = "Clear aircraft immediately to FL100 (10,000 ft) breathable altitude."
+                ),
+                EmergencyActionRule(
+                    id = "sep",
+                    label = "Vector conflicting traffic clear & confirm Squawk 7700",
+                    regexPattern = "(7700|TRAFFIC|CLEAR|SEPARATION|VECTOR)",
+                    hint = "Confirm Squawk 7700 and clear all lower-level traffic out of descent corridor."
+                )
+            ),
+            prohibitedActions = listOf(
+                "\\bMAINTAIN\\s+FL3[0-9]{2}\\b" to "HYPOXIA HAZARD: Never instruct a depressurized aircraft to maintain high flight levels!"
+            ),
+            modelResolution = "Siberia 504, Mary Radar, roger Mayday, squawk 7700, descend immediately to flight level 100, cleared direct UTAM, all conflicting traffic vectored clear, QNH 1018."
+        ),
+        EmergencySimScenario(
+            id = "em_hydraulic",
+            title = "Dual Hydraulic System Failure Inbound BASVO",
+            severity = "PAN-PAN",
+            callsign = "Azal 812 (AZQ812)",
+            aircraftType = "Embraer E190",
+            position = "22 NM NE of UTAM at FL120",
+            situationSummary = "Loss of Hydraulic Systems 1 & 2; higher landing speed and limited nosewheel steering expected. Needs longest runway (RWY 35L, 3800m).",
+            pilotTransmission = "\"PAN-PAN PAN-PAN PAN-PAN, Mary Radar, Azal 812, dual hydraulic failure, flaps limited, request longest runway at UTAM!\"",
+            quickStrategyTokens = listOf(
+                "ROGER PAN-PAN",
+                "SQUAWK 7700",
+                "LONGEST RUNWAY 35L (3800M)",
+                "LONG FINAL VECTOR",
+                "ARFF STANDBY",
+                "REQUEST POB & FUEL"
+            ),
+            requiredActions = listOf(
+                EmergencyActionRule(
+                    id = "ack",
+                    label = "Acknowledge PAN-PAN urgency",
+                    regexPattern = "(ROGER\\s+PAN|PAN\\s*PAN|ACKNOWLEDGE)",
+                    hint = "Acknowledge 'ROGER PAN-PAN'."
+                ),
+                EmergencyActionRule(
+                    id = "rwy35l",
+                    label = "Assign longest UTAM Runway 35L / 17R (3,800m)",
+                    regexPattern = "(35L|17R|3800)",
+                    hint = "Assign UTAM's 3,800m runway (35L or 17R), not the shorter 2,800m 17L/35R."
+                ),
+                EmergencyActionRule(
+                    id = "vector",
+                    label = "Provide wide/long final vector & QNH",
+                    regexPattern = "(FINAL|HEADING|VECTOR|ILS|4000|QNH)",
+                    hint = "Give gentle turns and a long straight-in final (10-12 NM) for checklist completion."
+                ),
+                EmergencyActionRule(
+                    id = "arff",
+                    label = "Alert ARFF & prepare towing after landing",
+                    regexPattern = "(ARFF|FIRE|RESCUE|TOW|POB|FUEL|7700)",
+                    hint = "Place ARFF on standby and coordinate runway towing after stop."
+                )
+            ),
+            prohibitedActions = listOf(
+                "\\b35R\\b|\\b17L\\b" to "RUNWAY LENGTH WARNING: For high-speed hydraulic failure landing at UTAM, use 3,800m RWY 35L/17R instead of 2,800m 35R/17L!"
+            ),
+            modelResolution = "Azal 812, Mary Radar, roger Pan-Pan, squawk 7700, runway 35L (3800 meters) available, vectoring for 12-mile ILS final, descend 4000 feet QNH 1018, ARFF on standby and tug ready. Advise POB and fuel."
+        ),
+        EmergencySimScenario(
+            id = "em_gear_unsafe",
+            title = "Nose Landing Gear Unsafe Indication (ILS 35L)",
+            severity = "PAN-PAN",
+            callsign = "Uzbekistan 211 (UZB211)",
+            aircraftType = "Airbus A320",
+            position = "8 NM Final ILS RWY 35L",
+            situationSummary = "No green light for nose landing gear. Pilot requests low pass for visual Tower inspection before emergency landing.",
+            pilotTransmission = "\"PAN-PAN PAN-PAN, Mary Tower, Uzbekistan 211, nose gear unsafe indication on 8 mile final 35L, request low pass for visual check.\"",
+            quickStrategyTokens = listOf(
+                "ROGER PAN-PAN",
+                "LOW APPROACH APPROVED RWY 35L",
+                "NOT BELOW 500 FT",
+                "TOWER VISUAL INSPECTION",
+                "ARFF POSITIONED",
+                "GO AROUND / CLIMB 4000"
+            ),
+            requiredActions = listOf(
+                EmergencyActionRule(
+                    id = "ack",
+                    label = "Acknowledge PAN-PAN",
+                    regexPattern = "(ROGER\\s+PAN|PAN\\s*PAN)",
+                    hint = "Acknowledge 'ROGER PAN-PAN'."
+                ),
+                EmergencyActionRule(
+                    id = "lowpass",
+                    label = "Approve low approach / flypast RWY 35L & visual check",
+                    regexPattern = "(LOW\\s+APPROACH|LOW\\s+PASS|INSPECT|VISUAL|CHECK|35L)",
+                    hint = "Clear low approach along RWY 35L for Tower visual gear inspection."
+                ),
+                EmergencyActionRule(
+                    id = "alt_arff",
+                    label = "Set safe altitude/go-around & alert ARFF",
+                    regexPattern = "(ARFF|FIRE|RESCUE|4000|GO\\s+AROUND|HEADING|7700)",
+                    hint = "Specify missed approach climb (4000 ft) and deploy ARFF along RWY 35L."
+                )
+            ),
+            prohibitedActions = listOf(
+                "\\bCLEARED\\s+TO\\s+LAND\\b" to "CAUTION: Pilot specifically requested a low pass for visual gear check — issue 'CLEARED LOW APPROACH', not 'CLEARED TO LAND'!"
+            ),
+            modelResolution = "Uzbekistan 211, Mary Tower, roger Pan-Pan, cleared low approach runway 35L for visual gear inspection, after pass climb to 4000 feet, wind 350 degrees 5 MPS, ARFF positioned."
+        ),
+        EmergencySimScenario(
+            id = "em_hijack_7500",
+            title = "Unlawful Interference Alert (Squawk 7500)",
+            severity = "MAYDAY",
+            callsign = "Kargo 408 (KGC408)",
+            aircraftType = "Boeing 767-300F",
+            position = "40 NM SE near LUNEB at FL260",
+            situationSummary = "Radar target suddenly squawks 7500 without voice declaration. Standard ICAO covert security handling required.",
+            pilotTransmission = "\"Mary Radar, Kargo 408, maintaining FL260 inbound LUNEB.\" (Radar Tag: SQUAWK 7500 FLASHING)",
+            quickStrategyTokens = listOf(
+                "VERIFY SQUAWK / ACKNOWLEDGE DISCREETLY",
+                "NO PROVOCATIVE RADIO CALLS",
+                "NOTIFY SUPERVISOR & SECURITY",
+                "CLEAR AIRSPACE & SEPARATE TRAFFIC",
+                "PREPARE ISOLATED PARKING BAY UTAM"
+            ),
+            requiredActions = listOf(
+                EmergencyActionRule(
+                    id = "discreet",
+                    label = "Acknowledge discreetly without mentioning 'hijack' on voice R/T",
+                    regexPattern = "(DISCREET|CONFIRM\\s+SQUAWK|NORMAL|NO\\s+MENTION|SILENT)",
+                    hint = "Verify 7500 discreetly ('Confirm squawk 7500') — NEVER broadcast the word 'hijack' on radio."
+                ),
+                EmergencyActionRule(
+                    id = "authorities",
+                    label = "Notify ATC Supervisor, Security & Rescue authorities",
+                    regexPattern = "(SUPERVISOR|SECURITY|AUTHORIT|POLICE|ARFF|EMERGENCY)",
+                    hint = "Alert ATC supervisor, aviation security, and emergency services immediately."
+                ),
+                EmergencyActionRule(
+                    id = "sep_parking",
+                    label = "Clear surrounding traffic & prepare isolated parking at UTAM",
+                    regexPattern = "(TRAFFIC|CLEAR|SEPARAT|ISOLAT|PARKING|35L|PRIORITY)",
+                    hint = "Clear traffic around flight path and prepare isolated parking bay away from terminal."
+                )
+            ),
+            prohibitedActions = listOf(
+                "\\bHIJACK\\b|\\bTERROR|\\bBOMB\\b" to "SECURITY VIOLATION: NEVER mention 'HIJACK' or security threats aloud on open VHF radio frequency!"
+            ),
+            modelResolution = "Kargo 408, Mary Radar, roger, confirm squawk 7500, cleared direct UTAM, traffic cleared along your route. Internally notify ATC Supervisor, Aviation Security, ARFF, and assign isolated parking bay after RWY 35L landing."
+        )
     )
 }

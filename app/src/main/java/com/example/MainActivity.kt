@@ -4,23 +4,54 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.ai.configureAppCheck
+import com.example.data.LeaderboardRepository
+import com.example.data.TrainingPreferencesRepository
+import com.example.i18n.AppLanguage
+import com.example.i18n.LocalAppStrings
+import com.example.i18n.stringsFor
 import com.example.ui.screens.*
 import com.example.ui.theme.AtcBackground
 import com.example.ui.theme.MyApplicationTheme
 import com.example.viewmodel.AtcViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+
+private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+        trySend(auth.currentUser)
+    }
+    addAuthStateListener(listener)
+    trySend(currentUser)
+    awaitClose { removeAuthStateListener(listener) }
+}
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: AtcViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,92 +61,243 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = AtcBackground
-                ) {
-                    val navController = rememberNavController()
+            val appContext = LocalContext.current.applicationContext
+            val prefsRepository = remember(appContext) { TrainingPreferencesRepository(appContext) }
+            val preAuthScope = rememberCoroutineScope()
+            val selectedLanguage by prefsRepository.selectedLanguage
+                .collectAsStateWithLifecycle(initialValue = AppLanguage.TM)
 
-                    val aircraftList by viewModel.aircraftList.collectAsState()
-                    val selectedId by viewModel.selectedAircraftId.collectAsState()
-                    val isSimRunning by viewModel.isSimulationRunning.collectAsState()
-                    val selectedProtocol by viewModel.selectedProtocol.collectAsState()
-                    val phraseologyResult by viewModel.phraseologyValidationResult.collectAsState()
-                    val phraseologyAiState by viewModel.phraseologyAiState.collectAsState()
-                    val decodedCustomMetar by viewModel.decodedCustomMetar.collectAsState()
-                    val emergencyAiState by viewModel.emergencyAiState.collectAsState()
-                    val quizScore by viewModel.quizScore.collectAsState()
-                    val flightStrips by viewModel.flightStrips.collectAsState()
+            CompositionLocalProvider(LocalAppStrings provides stringsFor(selectedLanguage)) {
+                MyApplicationTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = AtcBackground
+                    ) {
+                        val currentUser by remember { Firebase.auth.authStateFlow() }
+                            .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
-                    NavHost(navController = navController, startDestination = "dashboard") {
-                        composable("dashboard") {
-                            DashboardScreen(
-                                activeTrafficCount = aircraftList.size,
-                                emergencyCount = aircraftList.count { it.isEmergency },
-                                quizScore = quizScore,
-                                onNavigate = { route -> navController.navigate(route) }
-                            )
-                        }
-                        composable("radar") {
-                            RadarScreen(
-                                aircraftList = aircraftList,
-                                selectedId = selectedId,
-                                isSimulationRunning = isSimRunning,
-                                onSelectAircraft = { id -> viewModel.selectAircraft(id) },
-                                onToggleSimulation = { viewModel.toggleSimulation() },
-                                onResetTraffic = { viewModel.resetRadarTraffic() },
-                                onUpdateCommand = { h, a, s -> viewModel.updateAircraftCommand(h, a, s) },
-                                onToggleEmergency = { id -> viewModel.toggleAircraftEmergency(id) },
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        composable("radio") {
-                            RadioScreen(
-                                phraseologyDrills = viewModel.phraseologyDrills,
-                                quickDrills = viewModel.quickRadioDrills,
-                                selectedProtocol = selectedProtocol,
-                                validationResult = phraseologyResult,
-                                aiState = phraseologyAiState,
-                                onSelectProtocol = { viewModel.setProtocol(it) },
-                                onValidatePhraseology = { drill, input -> viewModel.validatePhraseology(drill, input) },
-                                onRequestAiReview = { drill, input -> viewModel.requestAiPhraseologyCheck(drill, input) },
-                                onClearValidation = { viewModel.clearPhraseologyValidation() },
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        composable("metar") {
-                            MetarScreen(
-                                metarList = viewModel.metarList,
-                                decodedCustomMetar = decodedCustomMetar,
-                                onDecodeMetar = { raw -> viewModel.decodeCustomMetar(raw) },
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        composable("tools") {
-                            ToolsScreen(
-                                flightStrips = flightStrips,
-                                onCycleStripStatus = { id -> viewModel.cycleStripStatus(id) },
-                                onAddFlightStrip = { cs, type, route, rwy, fl ->
-                                    viewModel.addFlightStrip(cs, type, route, rwy, fl)
+                        if (currentUser == null) {
+                            AuthScreen(
+                                currentLanguage = selectedLanguage,
+                                onSelectLanguage = { lang ->
+                                    preAuthScope.launch { prefsRepository.setLanguage(lang) }
                                 },
-                                onBack = { navController.popBackStack() }
+                                onAuthSuccess = {}
                             )
-                        }
-                        composable("emergency") {
-                            EmergencyScreen(
-                                aiState = emergencyAiState,
-                                onGenerateScenario = { topic -> viewModel.generateAiEmergency(topic) },
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        composable("quiz") {
-                            QuizScreen(
-                                questions = viewModel.quizQuestions,
-                                score = quizScore,
-                                onCorrectAnswer = { viewModel.incrementQuizScore() },
-                                onBack = { navController.popBackStack() }
-                            )
+                        } else {
+                            val user = currentUser!!
+                            key(user.uid) {
+                                val context = LocalContext.current
+                                val scope = rememberCoroutineScope()
+                                val credentialManager = remember { CredentialManager.create(context) }
+
+                                val viewModel: AtcViewModel = viewModel(
+                                    key = user.uid,
+                                    factory = viewModelFactory {
+                                        initializer {
+                                            val app = checkNotNull(
+                                                this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+                                            )
+                                            val db = FirebaseFirestore.getInstance(
+                                                app.getString(R.string.firestore_database_id)
+                                            )
+                                            AtcViewModel(
+                                                leaderboardRepository = LeaderboardRepository(db),
+                                                prefsRepository = prefsRepository,
+                                                currentUserId = user.uid,
+                                                initialDisplayName = user.displayName ?: "UTAM Dispetçer"
+                                            )
+                                        }
+                                    }
+                                )
+
+                                val navController = rememberNavController()
+
+                                val aircraftList by viewModel.aircraftList.collectAsStateWithLifecycle()
+                                val selectedId by viewModel.selectedAircraftId.collectAsStateWithLifecycle()
+                                val isSimRunning by viewModel.isSimulationRunning.collectAsStateWithLifecycle()
+                                val selectedProtocol by viewModel.selectedProtocol.collectAsStateWithLifecycle()
+                                val phraseologyResult by viewModel.phraseologyValidationResult.collectAsStateWithLifecycle()
+                                val phraseologyAiState by viewModel.phraseologyAiState.collectAsStateWithLifecycle()
+                                val decodedCustomMetar by viewModel.decodedCustomMetar.collectAsStateWithLifecycle()
+                                val currentEmergencyScenario by viewModel.currentEmergencyScenario.collectAsStateWithLifecycle()
+                                val emergencyEvalResult by viewModel.emergencyEvalResult.collectAsStateWithLifecycle()
+                                val emergencyStrategyAiState by viewModel.emergencyStrategyAiState.collectAsStateWithLifecycle()
+                                val emergencyAiState by viewModel.emergencyAiState.collectAsStateWithLifecycle()
+                                val quizScore by viewModel.quizScore.collectAsStateWithLifecycle()
+                                val flightStrips by viewModel.flightStrips.collectAsStateWithLifecycle()
+                                val displayName by viewModel.displayName.collectAsStateWithLifecycle()
+                                val myEntry by viewModel.myLeaderboardEntry.collectAsStateWithLifecycle()
+                                val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
+                                val trainingLogsState by viewModel.trainingLogsState.collectAsStateWithLifecycle()
+                                val lastPointsMessage by viewModel.lastPointsMessage.collectAsStateWithLifecycle()
+                                val trainingSeconds by viewModel.trainingSeconds.collectAsStateWithLifecycle()
+                                val emergencyScores by viewModel.emergencyScores.collectAsStateWithLifecycle()
+                                val dailyActivity by viewModel.dailyActivity.collectAsStateWithLifecycle()
+                                val towerSimState by viewModel.towerSimState.collectAsStateWithLifecycle()
+                                val metarList by viewModel.metarList.collectAsStateWithLifecycle()
+                                val weatherStations by viewModel.weatherStations.collectAsStateWithLifecycle()
+                                val isWeatherRefreshing by viewModel.isWeatherRefreshing.collectAsStateWithLifecycle()
+                                val weatherStatusText by viewModel.weatherStatusText.collectAsStateWithLifecycle()
+                                val lastRadarVoiceFeedback by viewModel.lastRadarVoiceFeedback.collectAsStateWithLifecycle()
+
+                                val shownName = myEntry?.displayName?.takeIf { it.isNotBlank() } ?: displayName
+                                val shownRank = myEntry?.rankTitle ?: "UTAM ATC"
+                                val totalRating = myEntry?.totalScore ?: 0L
+
+                                NavHost(navController = navController, startDestination = "dashboard") {
+                                    composable("dashboard") {
+                                        DashboardScreen(
+                                            activeTrafficCount = aircraftList.size,
+                                            emergencyCount = aircraftList.count { it.isEmergency },
+                                            userDisplayName = shownName,
+                                            userRankTitle = shownRank,
+                                            totalRatingScore = totalRating,
+                                            currentLanguage = selectedLanguage,
+                                            onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
+                                            onNavigate = { route ->
+                                                viewModel.clearPointsMessage()
+                                                navController.navigate(route)
+                                            }
+                                        )
+                                    }
+                                    composable("radar") {
+                                        RadarScreen(
+                                            aircraftList = aircraftList,
+                                            selectedId = selectedId,
+                                            isSimulationRunning = isSimRunning,
+                                            voiceFeedback = lastRadarVoiceFeedback,
+                                            onSelectAircraft = { id -> viewModel.selectAircraft(id) },
+                                            onToggleSimulation = { viewModel.toggleSimulation() },
+                                            onResetTraffic = { viewModel.resetRadarTraffic() },
+                                            onUpdateCommand = { h, a, s -> viewModel.updateAircraftCommand(h, a, s) },
+                                            onDirectToPoint = { tx, ty, proc, alt ->
+                                                viewModel.directToPoint(tx, ty, proc, alt)
+                                            },
+                                            onToggleEmergency = { id -> viewModel.toggleAircraftEmergency(id) },
+                                            onVoiceCommand = { spoken -> viewModel.executeRadarVoiceCommand(spoken) },
+                                            onActivateAshgabatScenario = { viewModel.activateAshgabatInboundScenario() },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("tower") {
+                                        TowerSimScreen(
+                                            state = towerSimState,
+                                            pointsMessage = lastPointsMessage,
+                                            onToggleRunning = { viewModel.toggleTowerSimulation() },
+                                            onReset = { viewModel.resetTowerSimulation() },
+                                            onSelectAircraft = { id -> viewModel.selectTowerAircraft(id) },
+                                            onIssueAction = { id, act -> viewModel.issueTowerAction(id, act) },
+                                            onSendLightGun = { id, sig -> viewModel.sendTowerLightGun(id, sig) },
+                                            onToggleRunwayVehicle = { viewModel.toggleTowerRunwayVehicle() },
+                                            onSpawnTraffic = { viewModel.spawnTowerTraffic() },
+                                            onVoiceCommand = { spoken -> viewModel.executeTowerVoiceCommand(spoken) },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("quickref") {
+                                        QuickReferenceScreen(
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("radio") {
+                                        RadioScreen(
+                                            phraseologyDrills = viewModel.phraseologyDrills,
+                                            quickDrills = viewModel.quickRadioDrills,
+                                            selectedProtocol = selectedProtocol,
+                                            validationResult = phraseologyResult,
+                                            aiState = phraseologyAiState,
+                                            pointsMessage = lastPointsMessage,
+                                            onSelectProtocol = { viewModel.setProtocol(it) },
+                                            onValidatePhraseology = { drill, input -> viewModel.validatePhraseology(drill, input) },
+                                            onRequestAiReview = { drill, input -> viewModel.requestAiPhraseologyCheck(drill, input) },
+                                            onClearValidation = { viewModel.clearPhraseologyValidation() },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("metar") {
+                                        MetarScreen(
+                                            metarList = metarList,
+                                            weatherStations = weatherStations,
+                                            isRefreshingWeather = isWeatherRefreshing,
+                                            weatherSourceStatus = weatherStatusText,
+                                            decodedCustomMetar = decodedCustomMetar,
+                                            onRefreshLiveWeather = { viewModel.refreshLiveWeather() },
+                                            onDecodeMetar = { raw -> viewModel.decodeCustomMetar(raw) },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("tools") {
+                                        ToolsScreen(
+                                            flightStrips = flightStrips,
+                                            onCycleStripStatus = { id -> viewModel.cycleStripStatus(id) },
+                                            onAddFlightStrip = { cs, type, route, rwy, fl ->
+                                                viewModel.addFlightStrip(cs, type, route, rwy, fl)
+                                            },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("emergency") {
+                                        EmergencyScreen(
+                                            currentScenario = currentEmergencyScenario,
+                                            evalResult = emergencyEvalResult,
+                                            strategyAiState = emergencyStrategyAiState,
+                                            generatorAiState = emergencyAiState,
+                                            pointsMessage = lastPointsMessage,
+                                            onNextRandomScenario = { viewModel.nextRandomEmergency() },
+                                            onEvaluateStrategy = { strategy -> viewModel.evaluateEmergencyStrategy(strategy) },
+                                            onRequestAiEvaluation = { strategy -> viewModel.requestAiEmergencyEvaluation(strategy) },
+                                            onGenerateTopicScenario = { topic -> viewModel.generateAiEmergency(topic) },
+                                            onClearResult = { viewModel.clearEmergencyResult() },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("quiz") {
+                                        QuizScreen(
+                                            questions = viewModel.quizQuestions,
+                                            totalRatingScore = totalRating,
+                                            sessionScore = quizScore,
+                                            pointsMessage = lastPointsMessage,
+                                            onQuestionAnswered = { q, isCorrect -> viewModel.recordQuizAnswer(q, isCorrect) },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("progress") {
+                                        ProgressScreen(
+                                            userDisplayName = shownName,
+                                            rankTitle = shownRank,
+                                            trainingSeconds = trainingSeconds,
+                                            myEntry = myEntry,
+                                            emergencyScores = emergencyScores,
+                                            dailyActivity = dailyActivity,
+                                            trainingLogsState = trainingLogsState,
+                                            totalPhraseologyDrills = viewModel.phraseologyDrills.size,
+                                            onNavigate = { route ->
+                                                viewModel.clearPointsMessage()
+                                                navController.navigate(route)
+                                            },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable("leaderboard") {
+                                        LeaderboardScreen(
+                                            currentUserId = viewModel.currentUserId,
+                                            displayName = shownName,
+                                            myEntry = myEntry,
+                                            leaderboardState = leaderboardState,
+                                            trainingLogsState = trainingLogsState,
+                                            onUpdateDisplayName = { newName, cb -> viewModel.updateDisplayName(newName, cb) },
+                                            onSignOut = {
+                                                signOutFromApp(
+                                                    credentialManager = credentialManager,
+                                                    scope = scope
+                                                )
+                                            },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

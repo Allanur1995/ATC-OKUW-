@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public UTAM dispatcher training rating and cumulative score entry (no PII).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this leaderboard entry."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public trainee display name."
+        },
+        "airportIcao": {
+          "type": "string",
+          "description": "Home training airport ICAO code (UTAM)."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Visibility scope for leaderboard query parity."
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "Total cumulative training score points."
+        },
+        "quizCorrectCount": {
+          "type": "integer",
+          "description": "Number of correct ICAO/UTAM quiz answers."
+        },
+        "phraseologyPassCount": {
+          "type": "integer",
+          "description": "Number of compliant ICAO/FAA phraseology drills."
+        },
+        "emergencyPassCount": {
+          "type": "integer",
+          "description": "Number of passed emergency simulation evaluations."
+        },
+        "rankTitle": {
+          "type": "string",
+          "description": "Dispatcher certification rank based on score."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "airportIcao",
+        "visibility",
+        "totalScore",
+        "quizCorrectCount",
+        "phraseologyPassCount",
+        "emergencyPassCount",
+        "rankTitle",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrainingLog": {
+      "title": "TrainingLog",
+      "description": "Private per-user record of completed quiz, phraseology, or emergency simulation evaluations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "module": {
+          "type": "string",
+          "enum": ["QUIZ", "PHRASEOLOGY", "EMERGENCY"],
+          "description": "Training module name."
+        },
+        "title": {
+          "type": "string",
+          "description": "Scenario or question title."
+        },
+        "scoreAwarded": {
+          "type": "integer",
+          "description": "Points awarded for this attempt."
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "Whether the attempt met ICAO/FAA standards."
+        },
+        "protocol": {
+          "type": "string",
+          "description": "Aviation protocol evaluated (ICAO or FAA)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "module",
+        "title",
+        "scoreAwarded",
+        "passed",
+        "protocol",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Shared UTAM dispatcher rating and score leaderboard."
+    },
+    "/users/{userId}/training_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/TrainingLog"
+      },
+      "description": "User-scoped training score history logs."
+    }
+  }
+}

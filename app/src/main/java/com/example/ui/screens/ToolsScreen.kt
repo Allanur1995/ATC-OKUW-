@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.UtamTrainingRepository
+import com.example.i18n.LocalAppStrings
 import com.example.model.FlightStrip
 import com.example.model.StripStatus
 import com.example.ui.theme.*
@@ -40,8 +41,9 @@ fun ToolsScreen(
     onAddFlightStrip: (String, String, String, String, String) -> Unit,
     onBack: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Uçuş Stripleri", "Hasaplaýjy", "UTAM Maglumat", "ICAO Kody")
+    val tabs = listOf(s.toolsTabStrips, s.toolsTabCalc, s.toolsTabUtam, s.toolsTabIcao)
 
     Column(
         modifier = Modifier
@@ -61,18 +63,18 @@ fun ToolsScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = s.backDesc,
                     tint = RadarCyan
                 )
             }
             Column {
                 Text(
-                    text = "DISPETÇER GURALLARY",
+                    text = s.toolsTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = RadarPurple
                 )
                 Text(
-                    text = "UTAM Strips, TOD/Wind Calc & ICAO Guide",
+                    text = s.toolsSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = RadarTextGray
                 )

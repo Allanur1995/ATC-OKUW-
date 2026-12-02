@@ -211,4 +211,50 @@ object GeminiAtcHelper {
             emit(AiStreamState.Error(e.localizedMessage ?: "AI barlagynda ýalňyşlyk ýüze çykdy."))
         }
     }
+
+    fun streamEmergencyStrategyEvaluation(
+        scenarioTitle: String,
+        pilotTransmission: String,
+        userStrategy: String
+    ): Flow<AiStreamState> = flow {
+        emit(AiStreamState.Loading)
+        val prompt = """
+            Airport: UTAM (Mary International Airport - Runways 17R/35L 3800m, 17L/35R 2800m, TWR 122.200, RDR 124.000)
+            Emergency Scenario: $scenarioTitle
+            Pilot Call: "$pilotTransmission"
+            Dispatcher/Controller Resolution Strategy: "$userStrategy"
+
+            Evaluate the user's strategy against ICAO Doc 4444 & FAA 7110.65 emergency handling protocols:
+            1. Rating (EXCELLENT / ADEQUATE / UNSAFE)
+            2. Did they acknowledge emergency, manage squawk (7700/7500), ensure separation/descent, gather POB/fuel, and alert ARFF/Runway?
+            3. Specific improvements + short Turkmen summary (Türkmençe gysgaça baha).
+        """.trimIndent()
+
+        try {
+            val fullText = runWithFallback(primaryPhraseologyModel, fallbackPhraseologyModel) { model ->
+                val accumulated = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        accumulated.append(delta)
+                        emit(AiStreamState.Streaming(accumulated.toString()))
+                    }
+                }
+                accumulated.toString()
+            }
+            if (fullText.isNotBlank()) {
+                emit(AiStreamState.Success(fullText))
+            } else {
+                emit(AiStreamState.Error("Model boş jogap gaýtardy."))
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Emergency evaluation timed out", e)
+            emit(AiStreamState.Error("AI barlagyň wagty gutardy (Timeout)."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Emergency evaluation failed", e)
+            emit(AiStreamState.Error(e.localizedMessage ?: "AI barlagynda näsazlyk."))
+        }
+    }
 }

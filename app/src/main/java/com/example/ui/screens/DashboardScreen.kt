@@ -24,58 +24,33 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.i18n.AppLanguage
+import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.*
 
 @Composable
 fun DashboardScreen(
     activeTrafficCount: Int,
     emergencyCount: Int,
-    quizScore: Int,
+    userDisplayName: String,
+    userRankTitle: String,
+    totalRatingScore: Long,
+    currentLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onNavigate: (String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val modules = listOf(
-        ModuleItem(
-            "Radio Frazeologiýa",
-            "ICAO/FAA protokol barlagy",
-            Icons.Default.RecordVoiceOver,
-            RadarCyan,
-            "radio"
-        ),
-        ModuleItem(
-            "UTAM Radar",
-            "17R/35L sektor we vectoring",
-            Icons.Default.Radar,
-            RadarGreen,
-            "radar"
-        ),
-        ModuleItem(
-            "METAR / TAF Dekoder",
-            "Howa we UTAM syn",
-            Icons.Default.WbSunny,
-            RadarAmber,
-            "metar"
-        ),
-        ModuleItem(
-            "Dispetçer Gurallary",
-            "Stripler, TOD, Ýel & ICAO",
-            Icons.Default.Calculate,
-            RadarPurple,
-            "tools"
-        ),
-        ModuleItem(
-            "AI Krizis Ssenariýa",
-            "Gemini awariýa tälimi",
-            Icons.Default.Warning,
-            RadarRed,
-            "emergency"
-        ),
-        ModuleItem(
-            "ICAO / UTAM Synag",
-            "Düzgün we hukuk testleri",
-            Icons.Default.Quiz,
-            RadarCyan,
-            "quiz"
-        )
+        ModuleItem(s.modTowerTitle, s.modTowerSub, Icons.Default.CellTower, RadarCyan, "tower"),
+        ModuleItem(s.modRadarTitle, s.modRadarSub, Icons.Default.Radar, RadarGreen, "radar"),
+        ModuleItem(s.modRadioTitle, s.modRadioSub, Icons.Default.RecordVoiceOver, RadarCyan, "radio"),
+        ModuleItem(s.modEmergencyTitle, s.modEmergencySub, Icons.Default.Warning, RadarRed, "emergency"),
+        ModuleItem(s.modQuickRefTitle, s.modQuickRefSub, Icons.Default.MenuBook, RadarAmber, "quickref"),
+        ModuleItem(s.modMetarTitle, s.modMetarSub, Icons.Default.WbSunny, RadarAmber, "metar"),
+        ModuleItem(s.modToolsTitle, s.modToolsSub, Icons.Default.Calculate, RadarPurple, "tools"),
+        ModuleItem(s.modQuizTitle, s.modQuizSub, Icons.Default.Quiz, RadarCyan, "quiz"),
+        ModuleItem(s.modProgressTitle, s.modProgressSub, Icons.Default.BarChart, RadarGreen, "progress"),
+        ModuleItem(s.modLeaderboardTitle, s.modLeaderboardSub, Icons.Default.Leaderboard, RadarAmber, "leaderboard")
     )
 
     Column(
@@ -87,53 +62,64 @@ fun DashboardScreen(
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        // Header
+        // Header + Language Switcher + Rating Badge
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "ATC PRO OKUW",
+                    text = s.appTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = RadarCyan,
-                    modifier = Modifier.testTag("app_title")
+                    modifier = Modifier.testTag("app_title"),
+                    maxLines = 1
                 )
                 Text(
-                    text = "Mary Halkara Howa Menzili • UTAM",
+                    text = "$userDisplayName • $userRankTitle",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = RadarTextGray
+                    color = RadarTextGray,
+                    maxLines = 1
                 )
             }
             Surface(
                 color = AtcSurface,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.45f))
+                border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.45f)),
+                modifier = Modifier.clickable { onNavigate("leaderboard") }.testTag("header_rating_badge")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Flight,
-                        contentDescription = "UTAM Active",
-                        tint = RadarGreen,
+                        imageVector = Icons.Default.EmojiEvents,
+                        contentDescription = "Leaderboard",
+                        tint = RadarAmber,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "UTAM / MYP",
+                        text = "$totalRatingScore",
                         style = MaterialTheme.typography.labelMedium,
-                        color = RadarTextWhite
+                        color = RadarGreen
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Compact Trilingual Language Switcher (TM / RU / EN)
+        LanguageSwitcherRow(
+            currentLanguage = currentLanguage,
+            onSelectLanguage = onSelectLanguage
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -150,17 +136,17 @@ fun DashboardScreen(
                     border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.3f))
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "UTAM AERODROME BRIEF",
+                                    text = s.airportSubtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = RadarAmber
                                 )
@@ -189,9 +175,9 @@ fun DashboardScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceAround
                         ) {
-                            StatItem(label = "Sektor Trafik", value = "$activeTrafficCount", color = RadarGreen)
-                            StatItem(label = "Awariýa", value = "$emergencyCount", color = RadarRed)
-                            StatItem(label = "Synag Baly", value = "$quizScore", color = RadarCyan)
+                            StatItem(label = s.statTraffic, value = "$activeTrafficCount", color = RadarGreen)
+                            StatItem(label = s.statEmergency, value = "$emergencyCount", color = RadarRed)
+                            StatItem(label = s.statRating, value = "$totalRatingScore", color = RadarCyan)
                         }
                     }
                 }
@@ -199,16 +185,52 @@ fun DashboardScreen(
 
             item(span = { GridItemSpan(2) }) {
                 Text(
-                    text = "DISPETÇER TÜRGENLEŞIK MODULLARY",
+                    text = s.modulesHeader,
                     style = MaterialTheme.typography.labelSmall,
                     color = RadarTextGray,
                     letterSpacing = 1.sp,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
 
             items(modules) { mod ->
                 ModuleCard(item = mod, onClick = { onNavigate(mod.route) })
+            }
+        }
+    }
+}
+
+@Composable
+fun LanguageSwitcherRow(
+    currentLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        AppLanguage.entries.forEach { lang ->
+            val selected = lang == currentLanguage
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clickable { onSelectLanguage(lang) }
+                    .testTag("lang_${lang.code.lowercase()}"),
+                color = if (selected) RadarCyan.copy(alpha = 0.2f) else AtcSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (selected) RadarCyan else RadarCyan.copy(alpha = 0.2f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "${lang.code} • ${lang.label}",
+                        color = if (selected) RadarCyan else RadarTextGray,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -239,7 +261,7 @@ fun ModuleCard(item: ModuleItem, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(142.dp)
+            .height(138.dp)
             .clickable(onClick = onClick)
             .testTag("module_${item.route}"),
         colors = CardDefaults.cardColors(containerColor = AtcSurface),
@@ -249,7 +271,7 @@ fun ModuleCard(item: ModuleItem, onClick: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
+                .padding(13.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -259,7 +281,7 @@ fun ModuleCard(item: ModuleItem, onClick: () -> Unit) {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(item.color.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
@@ -268,7 +290,7 @@ fun ModuleCard(item: ModuleItem, onClick: () -> Unit) {
                         imageVector = item.icon,
                         contentDescription = item.title,
                         tint = item.color,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Icon(
@@ -282,7 +304,7 @@ fun ModuleCard(item: ModuleItem, onClick: () -> Unit) {
                 Text(
                     text = item.title,
                     color = RadarTextWhite,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )

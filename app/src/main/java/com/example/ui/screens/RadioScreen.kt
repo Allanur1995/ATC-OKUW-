@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -13,19 +17,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.ai.AiStreamState
+import com.example.i18n.LocalAppStrings
 import com.example.model.*
 import com.example.ui.theme.*
+import com.example.voice.AtcVoiceController
 
 @Composable
 fun RadioScreen(
@@ -34,13 +44,26 @@ fun RadioScreen(
     selectedProtocol: AviationProtocol,
     validationResult: PhraseologyValidationResult?,
     aiState: AiStreamState,
+    pointsMessage: String?,
     onSelectProtocol: (AviationProtocol) -> Unit,
     onValidatePhraseology: (PhraseologyDrill, String) -> Unit,
     onRequestAiReview: (PhraseologyDrill, String) -> Unit,
     onClearValidation: () -> Unit,
     onBack: () -> Unit
 ) {
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Protocol Validator, 1 = Quick R/T Drills
+    val context = LocalContext.current
+    val voiceController = remember { AtcVoiceController(context) }
+    val isSpeaking by voiceController.isSpeaking.collectAsState()
+    val isListening by voiceController.isListening.collectAsState()
+    val voiceError by voiceController.voiceError.collectAsState()
+
+    DisposableEffect(Unit) {
+        onDispose { voiceController.release() }
+    }
+
+    val s = LocalAppStrings.current
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Voice & Typed Protocol Validator, 1 = Quick R/T Drills
+    var showQuickRef by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -64,22 +87,57 @@ fun RadioScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = s.backDesc,
                         tint = RadarCyan
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Column {
                     Text(
-                        text = "RADIO FRAZEOLOGIÝA",
+                        text = s.radioTitle,
                         style = MaterialTheme.typography.titleLarge,
                         color = RadarCyan
                     )
                     Text(
-                        text = "UTAM ICAO Doc 4444 & FAA 7110.65",
+                        text = s.radioSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = RadarTextGray
                     )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { showQuickRef = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    border = BorderStroke(1.dp, RadarAmber.copy(alpha = 0.6f)),
+                    modifier = Modifier.testTag("radio_quick_ref_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = s.quickRefBtnShort,
+                        tint = RadarAmber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(s.quickRefBtnShort, color = RadarAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                if (isSpeaking || isListening) {
+                    Surface(
+                        color = (if (isListening) RadarRed else RadarGreen).copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, if (isListening) RadarRed else RadarGreen)
+                    ) {
+                        Text(
+                            text = if (isListening) "MIC ON" else "TX AUDIO",
+                            color = if (isListening) RadarRed else RadarGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -92,13 +150,13 @@ fun RadioScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ModeTabButton(
-                title = "Protokol Barlagy (Typed)",
+                title = s.radioTabValidator,
                 selected = activeTab == 0,
                 modifier = Modifier.weight(1f).testTag("tab_validator"),
                 onClick = { activeTab = 0 }
             )
             ModeTabButton(
-                title = "Çalt R/T Test (MCQ)",
+                title = s.radioTabMcq,
                 selected = activeTab == 1,
                 modifier = Modifier.weight(1f).testTag("tab_mcq"),
                 onClick = { activeTab = 1 }
@@ -113,14 +171,27 @@ fun RadioScreen(
                 selectedProtocol = selectedProtocol,
                 validationResult = validationResult,
                 aiState = aiState,
+                pointsMessage = pointsMessage,
+                voiceController = voiceController,
+                isSpeaking = isSpeaking,
+                isListening = isListening,
+                voiceError = voiceError,
                 onSelectProtocol = onSelectProtocol,
                 onValidate = onValidatePhraseology,
                 onRequestAiReview = onRequestAiReview,
                 onClearValidation = onClearValidation
             )
         } else {
-            QuickRadioQuizSection(drills = quickDrills)
+            QuickRadioQuizSection(
+                drills = quickDrills,
+                voiceController = voiceController,
+                isSpeaking = isSpeaking
+            )
         }
+    }
+
+    if (showQuickRef) {
+        QuickReferenceBottomSheet(onDismiss = { showQuickRef = false })
     }
 }
 
@@ -156,14 +227,40 @@ private fun PhraseologyValidatorSection(
     selectedProtocol: AviationProtocol,
     validationResult: PhraseologyValidationResult?,
     aiState: AiStreamState,
+    pointsMessage: String?,
+    voiceController: AtcVoiceController,
+    isSpeaking: Boolean,
+    isListening: Boolean,
+    voiceError: String?,
     onSelectProtocol: (AviationProtocol) -> Unit,
     onValidate: (PhraseologyDrill, String) -> Unit,
     onRequestAiReview: (PhraseologyDrill, String) -> Unit,
     onClearValidation: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val context = LocalContext.current
     var drillIndex by remember { mutableIntStateOf(0) }
     var userInput by remember { mutableStateOf("") }
+    var permissionDeniedNote by remember { mutableStateOf<String?>(null) }
     val currentDrill = drills[drillIndex]
+
+    val startVoiceCapture: () -> Unit = {
+        permissionDeniedNote = null
+        voiceController.startListening(
+            onPartialResult = { partial -> userInput = partial },
+            onFinalResult = { finalText -> userInput = finalText }
+        )
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVoiceCapture()
+        } else {
+            permissionDeniedNote = "Mikrofon rugsady berilmedi. Ýazmaça jogap girizip bilersiňiz."
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -221,6 +318,7 @@ private fun PhraseologyValidatorSection(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = {
+                        voiceController.stopSpeaking()
                         drillIndex = if (drillIndex == 0) drills.lastIndex else drillIndex - 1
                         userInput = ""
                         onClearValidation()
@@ -229,10 +327,11 @@ private fun PhraseologyValidatorSection(
                     border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.3f)),
                     modifier = Modifier.height(36.dp).testTag("prev_drill_btn")
                 ) {
-                    Text("Öňki", fontSize = 11.sp, color = RadarCyan)
+                    Text(s.prevBtn, fontSize = 11.sp, color = RadarCyan)
                 }
                 OutlinedButton(
                     onClick = {
+                        voiceController.stopSpeaking()
                         drillIndex = (drillIndex + 1) % drills.size
                         userInput = ""
                         onClearValidation()
@@ -241,12 +340,12 @@ private fun PhraseologyValidatorSection(
                     border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.3f)),
                     modifier = Modifier.height(36.dp).testTag("next_drill_btn")
                 ) {
-                    Text("Indiki", fontSize = 11.sp, color = RadarCyan)
+                    Text(s.nextBtn, fontSize = 11.sp, color = RadarCyan)
                 }
             }
         }
 
-        // Scenario Card
+        // Scenario Card with TTS Audio Playback
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = AtcSurface),
@@ -254,17 +353,47 @@ private fun PhraseologyValidatorSection(
             border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.3f))
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    color = RadarCyan.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(6.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = currentDrill.phase,
-                        color = RadarCyan,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        color = RadarCyan.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = currentDrill.phase,
+                            color = RadarCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (isSpeaking) voiceController.stopSpeaking()
+                            else voiceController.speak(currentDrill.pilotMessage)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        border = BorderStroke(1.dp, if (isSpeaking) RadarRed else RadarAmber),
+                        modifier = Modifier.height(34.dp).testTag("listen_pilot_tts_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Listen Pilot Audio",
+                            tint = if (isSpeaking) RadarRed else RadarAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isSpeaking) s.stopAudio else s.listenPilot,
+                            color = if (isSpeaking) RadarRed else RadarAmber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 Text(
                     text = currentDrill.scenarioContext,
@@ -292,7 +421,7 @@ private fun PhraseologyValidatorSection(
 
         // Quick-Insert Phraseology Chips
         Text(
-            text = "ÇALT GOŞMAÇA SÖZLER (Quick Tokens — basyp goşup bilersiňiz):",
+            text = "ÇALT GOŞMAÇA SÖZLER (ýa-da mikrofony basyp gepläň):",
             color = RadarTextGray,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold
@@ -321,6 +450,56 @@ private fun PhraseologyValidatorSection(
             }
         }
 
+        // Push-to-Talk Voice Control Bar
+        Button(
+            onClick = {
+                if (isListening) {
+                    voiceController.stopListening()
+                } else {
+                    val hasPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (hasPermission) {
+                        startVoiceCapture()
+                    } else {
+                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("ptt_voice_btn"),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isListening) RadarRed else RadarCardElevated
+            ),
+            border = BorderStroke(1.dp, if (isListening) RadarRed else RadarCyan),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(
+                imageVector = if (isListening) Icons.Default.MicOff else Icons.Default.Mic,
+                contentDescription = "Push To Talk",
+                tint = if (isListening) Color.White else RadarCyan,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (isListening) s.pttStop else s.pttStart,
+                color = if (isListening) Color.White else RadarCyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
+
+        if (permissionDeniedNote != null || voiceError != null) {
+            Text(
+                text = permissionDeniedNote ?: voiceError ?: "",
+                color = RadarAmber,
+                fontSize = 11.sp
+            )
+        }
+
         // ATC Radio Input Box
         OutlinedTextField(
             value = userInput,
@@ -329,13 +508,13 @@ private fun PhraseologyValidatorSection(
                 .fillMaxWidth()
                 .minHeight(104.dp)
                 .testTag("phraseology_input"),
-            label = { Text("Dispetçer R/T Jogabyny Ýazyň (${selectedProtocol.shortLabel})") },
+            label = { Text("R/T (${selectedProtocol.shortLabel})") },
             placeholder = {
                 Text(
                     text = if (selectedProtocol == AviationProtocol.ICAO)
-                        "Mysal: ${currentDrill.expectedIcaoExample}"
+                        currentDrill.expectedIcaoExample
                     else
-                        "Example: ${currentDrill.expectedFaaExample}",
+                        currentDrill.expectedFaaExample,
                     fontSize = 12.sp,
                     color = RadarTextGray.copy(alpha = 0.55f)
                 )
@@ -361,7 +540,7 @@ private fun PhraseologyValidatorSection(
             }
         )
 
-        // Action Buttons: Protocol Validate + AI Examiner
+        // Action Buttons: Protocol Validate (+15 pts) + AI Examiner
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -377,7 +556,7 @@ private fun PhraseologyValidatorSection(
             ) {
                 Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("BARLA (${selectedProtocol.shortLabel})", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(s.validateBtn15, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
 
             OutlinedButton(
@@ -392,7 +571,24 @@ private fun PhraseologyValidatorSection(
             ) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = RadarCyan, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("AI EKSPERT", color = RadarCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(s.aiExpertBtn, color = RadarCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+
+        if (!pointsMessage.isNullOrBlank()) {
+            Surface(
+                color = RadarGreen.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth().testTag("phraseology_points_banner")
+            ) {
+                Text(
+                    text = "★ $pointsMessage",
+                    color = RadarGreen,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
             }
         }
 
@@ -417,7 +613,7 @@ private fun PhraseologyValidatorSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (res.isCompliant) "✓ PROTOKOLA LAÝYK (COMPLIANT)" else "⚠ DÜZEDIŞ GEREK (CHECK ITEMS)",
+                                text = if (res.isCompliant) "✓ PROTOKOLA LAÝYK (COMPLIANT)" else "⚠ DÜZEDIŞ GEREK",
                                 color = accentColor,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
@@ -436,7 +632,6 @@ private fun PhraseologyValidatorSection(
                             }
                         }
 
-                        // Critical warnings
                         res.criticalWarnings.forEach { warn ->
                             Surface(
                                 color = RadarRed.copy(alpha = 0.16f),
@@ -454,7 +649,6 @@ private fun PhraseologyValidatorSection(
                             }
                         }
 
-                        // Rule checklist
                         res.ruleEvaluations.forEach { eval ->
                             Row(
                                 verticalAlignment = Alignment.Top,
@@ -486,12 +680,26 @@ private fun PhraseologyValidatorSection(
 
                         HorizontalDivider(color = RadarCyan.copy(alpha = 0.15f))
 
-                        Text(
-                            text = "Standart Nusga (${selectedProtocol.shortLabel}):",
-                            color = RadarCyan,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Standart Nusga (${selectedProtocol.shortLabel}):",
+                                color = RadarCyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(
+                                onClick = { voiceController.speak(res.referenceTransmission) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speak Standard", tint = RadarGreen, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Nusgany Diňle", color = RadarGreen, fontSize = 11.sp)
+                            }
+                        }
                         Surface(
                             color = RadarDarkBg,
                             shape = RoundedCornerShape(8.dp)
@@ -559,10 +767,14 @@ private fun PhraseologyValidatorSection(
     }
 }
 
-private fun Modifier.minHeight(dp: androidx.compose.ui.unit.Dp) = this.heightIn(min = dp)
+private fun Modifier.minHeight(dp: Dp) = this.heightIn(min = dp)
 
 @Composable
-private fun QuickRadioQuizSection(drills: List<RadioDrill>) {
+private fun QuickRadioQuizSection(
+    drills: List<RadioDrill>,
+    voiceController: AtcVoiceController,
+    isSpeaking: Boolean
+) {
     var selectedDrillIndex by remember { mutableIntStateOf(0) }
     var userChoice by remember { mutableStateOf<Int?>(null) }
     var showResult by remember { mutableStateOf(false) }
@@ -596,7 +808,7 @@ private fun QuickRadioQuizSection(drills: List<RadioDrill>) {
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.3f))
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = currentDrill.pilotMessage,
                     color = RadarTextWhite,
@@ -604,6 +816,29 @@ private fun QuickRadioQuizSection(drills: List<RadioDrill>) {
                     fontWeight = FontWeight.Medium,
                     lineHeight = 20.sp
                 )
+                OutlinedButton(
+                    onClick = {
+                        if (isSpeaking) voiceController.stopSpeaking()
+                        else voiceController.speak(currentDrill.pilotMessage)
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    border = BorderStroke(1.dp, RadarAmber),
+                    modifier = Modifier.height(34.dp).testTag("mcq_listen_tts_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = "Listen Pilot Call",
+                        tint = RadarAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isSpeaking) "Duruz" else "Sesli Diňle",
+                        color = RadarAmber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 

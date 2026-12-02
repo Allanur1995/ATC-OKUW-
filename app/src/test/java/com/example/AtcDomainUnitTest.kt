@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.UtamTrainingRepository
+import com.example.domain.EmergencyEvaluator
 import com.example.domain.MetarParser
 import com.example.domain.PhraseologyValidator
 import com.example.model.AviationProtocol
@@ -42,5 +43,171 @@ class AtcDomainUnitTest {
         assertEquals("UTAM", decoded.station)
         assertTrue(decoded.wind.contains("340°"))
         assertTrue(decoded.qnh.contains("1018"))
+    }
+
+    @Test
+    fun emergencyEvaluatorPassesCompliantEngineFireResolution() {
+        val scenario = UtamTrainingRepository.emergencyScenarios.first { it.id == "em_eng_fire" }
+        val strategy = "Roger Mayday, squawk 7700, turn left heading 170, cleared ILS runway 17R, ARFF fire services alerted."
+        val eval = EmergencyEvaluator.evaluate(scenario, strategy)
+        assertTrue(eval.passed)
+        assertEquals(100, eval.scorePercent)
+        assertEquals(25, eval.pointsEarned)
+        assertTrue(eval.safetyWarnings.isEmpty())
+    }
+
+    @Test
+    fun emergencyEvaluatorPenalizesStandbyOnMayday() {
+        val scenario = UtamTrainingRepository.emergencyScenarios.first { it.id == "em_low_fuel" }
+        val strategy = "Standby Turkish 324, hold at TELMI."
+        val eval = EmergencyEvaluator.evaluate(scenario, strategy)
+        assertFalse(eval.passed)
+        assertEquals(0, eval.pointsEarned)
+        assertTrue(eval.safetyWarnings.isNotEmpty())
+    }
+
+    @Test
+    fun emergencyEvaluatorFlagsHijackWordOnOpenRadio() {
+        val scenario = UtamTrainingRepository.emergencyScenarios.first { it.id == "em_hijack_7500" }
+        val strategy = "Kargo 408 confirm hijack squawk 7500, notify supervisor and clear traffic."
+        val eval = EmergencyEvaluator.evaluate(scenario, strategy)
+        assertFalse(eval.passed)
+        assertTrue(eval.safetyWarnings.any { it.contains("SECURITY VIOLATION", ignoreCase = true) })
+    }
+
+    @Test
+    fun utamAipWaypointsNavaidsAndChartsArePopulated() {
+        assertEquals(13, UtamTrainingRepository.utamWaypoints.size)
+        assertTrue(UtamTrainingRepository.utamWaypoints.any { it.code == "SUVOG" })
+        assertTrue(UtamTrainingRepository.utamWaypoints.any { it.code == "TELMI" })
+        assertTrue(UtamTrainingRepository.utamNavaids.any { it.ident == "MR" && it.frequency.contains("439") })
+        assertTrue(UtamTrainingRepository.utamCharts.any { it.type == com.example.model.UtamChartType.APPROACH })
+        assertTrue(UtamTrainingRepository.utamCharts.any { it.type == com.example.model.UtamChartType.ARRIVAL })
+        assertTrue(UtamTrainingRepository.utamCharts.any { it.type == com.example.model.UtamChartType.DEPARTURE })
+        assertTrue(UtamTrainingRepository.utamCharts.any { it.type == com.example.model.UtamChartType.RADAR })
+    }
+
+    @Test
+    fun localizationSupportsTurkmenRussianAndEnglish() {
+        val tm = com.example.i18n.stringsFor(com.example.i18n.AppLanguage.TM)
+        val ru = com.example.i18n.stringsFor(com.example.i18n.AppLanguage.RU)
+        val en = com.example.i18n.stringsFor(com.example.i18n.AppLanguage.EN)
+        assertNotEquals(tm.progressTitle, ru.progressTitle)
+        assertNotEquals(ru.progressTitle, en.progressTitle)
+        assertEquals("PROGRESS DASHBOARD", en.progressTitle)
+    }
+
+    @Test
+    fun quickReferenceContainsIcaoTablesLightGunAndAbbreviations() {
+        assertEquals(26, com.example.data.QuickReferenceRepository.phoneticAlphabet.size)
+        assertTrue(com.example.data.QuickReferenceRepository.squawkCodes.any { it.code == "7600" })
+        assertTrue(com.example.data.QuickReferenceRepository.lightGunSignals.any { it.id == "steady_green" })
+        assertTrue(com.example.data.QuickReferenceRepository.abbreviations.any { it.code == "CAVOK" })
+    }
+
+    @Test
+    fun towerSimulatorHandlesRunwayOccupancyAndLightGunNordo() {
+        val init = com.example.domain.TowerSimulatorEngine.initialState()
+        // Occupy runway with vehicle
+        val withVeh = init.copy(vehicleOnRunway = true)
+        assertTrue(com.example.domain.TowerSimulatorEngine.isRunwayOccupied(withVeh))
+
+        // Clearing takeoff while runway occupied causes safety infraction
+        val unsafeTakeoff = com.example.domain.TowerSimulatorEngine.applyAction(
+            withVeh,
+            "t3",
+            com.example.model.TowerActionType.CLEAR_TAKEOFF
+        )
+        assertTrue(unsafeTakeoff.newState.safetyInfractions > 0)
+
+        // Flashing Red Light Gun on NORDO final arrival triggers Go-Around & conflict bonus
+        val nordoGoAround = com.example.domain.TowerSimulatorEngine.applyLightGun(
+            withVeh,
+            "t4",
+            "flashing_red"
+        )
+        val nordoAc = nordoGoAround.newState.aircraft.first { it.id == "t4" }
+        assertEquals(com.example.model.TowerFlightPhase.GO_AROUND, nordoAc.phase)
+        assertTrue(nordoGoAround.leaderboardPointsToAward > 0)
+    }
+
+    @Test
+    fun voiceParserGuidesAshgabatFl110InboundToIlsRunway() {
+        val list = UtamTrainingRepository.initialAircraft()
+        val parsed = com.example.domain.AtcVoiceCommandParser.parseRadarCommand(
+            rawCommand = "Turkmenistan four zero two, descend 4000 feet, speed 180 knots, cleared ILS runway 35 left",
+            aircraftList = list,
+            selectedId = "1"
+        )
+        assertNotNull(parsed)
+        assertEquals("TUA402", parsed!!.matchedCallsign)
+        assertEquals(40, parsed.newAltitudeFl)
+        assertEquals(180, parsed.newSpeedKt)
+        assertEquals("35L", parsed.clearedIlsRunway)
+        assertTrue(parsed.understoodAnything)
+    }
+
+    @Test
+    fun voiceParserRecognizesTowerClearanceAndLightGun() {
+        val twrState = com.example.domain.TowerSimulatorEngine.initialState()
+        val taxiCmd = com.example.domain.AtcVoiceCommandParser.parseTowerCommand(
+            rawCommand = "Turkmenistan 315, cleared to taxi",
+            aircraftList = twrState.aircraft,
+            selectedId = "t1"
+        )
+        assertNotNull(taxiCmd)
+        assertEquals("TUA315", taxiCmd!!.callsign)
+        assertEquals(com.example.model.TowerActionType.APPROVE_TAXI, taxiCmd.action)
+
+        val lightCmd = com.example.domain.AtcVoiceCommandParser.parseTowerCommand(
+            rawCommand = "AZQ760 flashing red",
+            aircraftList = twrState.aircraft,
+            selectedId = "t1"
+        )
+        assertNotNull(lightCmd)
+        assertEquals("flashing_red", lightCmd!!.lightGunSignalId)
+    }
+
+    @Test
+    fun dailyEngagementAndFlightCategoryParsingWork() {
+        val decoded = com.example.data.TrainingPreferencesRepository.decodeDailyMap("2026-12-01:3,2026-12-02:5")
+        assertEquals(3, decoded["2026-12-01"])
+        assertEquals(5, decoded["2026-12-02"])
+
+        assertEquals(
+            com.example.model.FlightCategory.VFR,
+            com.example.data.LiveMetarRepository.inferCategoryFromRaw("UTAM 021200Z 34006MPS CAVOK 22/04 Q1018")
+        )
+        assertEquals(
+            com.example.model.FlightCategory.IFR,
+            com.example.data.LiveMetarRepository.inferCategoryFromRaw("LTFM 021200Z 04014KT 3500 SHRA BKN009 11/09 Q1011")
+        )
+    }
+
+    @Test
+    fun icaoPhoneticHelperSpellsAndEvaluatesCallsigns() {
+        val spelled = com.example.data.IcaoPhoneticHelper.spellOut("TUA315")
+        assertEquals(listOf("Tango", "Uniform", "Alfa", "Tree", "Wun", "Fife"), spelled)
+
+        val exactEval = com.example.data.IcaoPhoneticHelper.evaluateSpelling(
+            "TUA315",
+            "Tango Uniform Alfa Tree Wun Fife"
+        )
+        assertTrue(exactEval.allCorrect)
+        assertEquals(100, exactEval.scorePercent)
+
+        val variantEval = com.example.data.IcaoPhoneticHelper.evaluateSpelling(
+            "UTAM9",
+            "Uniform Tango Alpha Mike Nine"
+        )
+        assertTrue(variantEval.allCorrect)
+        assertEquals(100, variantEval.scorePercent)
+
+        val partialEval = com.example.data.IcaoPhoneticHelper.evaluateSpelling(
+            "UTAM",
+            "Uniform Tango Bravo Mike"
+        )
+        assertFalse(partialEval.allCorrect)
+        assertEquals(75, partialEval.scorePercent)
     }
 }

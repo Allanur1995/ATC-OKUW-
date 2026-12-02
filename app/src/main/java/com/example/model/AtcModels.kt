@@ -28,9 +28,33 @@ data class Aircraft(
 
 data class UtamWaypoint(
     val code: String,
-    val x: Float, // 0..100 relative to UTAM radar scope
+    val x: Float, // 0..100 relative to UTAM radar scope (40 NM radius)
     val y: Float,
-    val role: String // "SID/STAR", "VOR", "FIX"
+    val role: String, // "SID", "STAR", "SID/STAR", "LOM/NDB"
+    val coordinates: String = ""
+)
+
+enum class UtamChartType {
+    RADAR, APPROACH, ARRIVAL, DEPARTURE
+}
+
+data class UtamChartProcedure(
+    val id: String,
+    val name: String,
+    val type: UtamChartType,
+    val runway: String,
+    val waypoints: List<String>, // Sequence of fix codes from/to UTAM
+    val altitudeConstraint: String,
+    val description: String
+)
+
+data class UtamNavaid(
+    val ident: String,
+    val name: String,
+    val frequency: String,
+    val x: Float,
+    val y: Float,
+    val coordinates: String
 )
 
 data class ProtocolCheckRule(
@@ -94,6 +118,29 @@ data class MetarData(
     val decodedDescription: String
 )
 
+enum class FlightCategory(val label: String) {
+    VFR("VFR"),
+    MVFR("MVFR"),
+    IFR("IFR"),
+    LIFR("LIFR")
+}
+
+data class WeatherMapStation(
+    val icao: String,
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    val flightCategory: FlightCategory,
+    val windDirDeg: Int,
+    val windSpeedKt: Int,
+    val visibilityText: String,
+    val ceilingText: String,
+    val tempDewText: String,
+    val qnhText: String,
+    val rawMetar: String,
+    val isLiveFromApi: Boolean = false
+)
+
 data class QuizQuestion(
     val id: Int,
     val category: String,
@@ -136,3 +183,35 @@ data class UtamRunwayInfo(
     val trueHeading: String,
     val ilsFrequency: String
 )
+
+data class EmergencyActionRule(
+    val id: String,
+    val label: String,
+    val regexPattern: String,
+    val hint: String
+)
+
+data class EmergencySimScenario(
+    val id: String,
+    val title: String,
+    val severity: String, // "MAYDAY" or "PAN-PAN"
+    val callsign: String,
+    val aircraftType: String,
+    val position: String,
+    val situationSummary: String,
+    val pilotTransmission: String,
+    val quickStrategyTokens: List<String>,
+    val requiredActions: List<EmergencyActionRule>,
+    val prohibitedActions: List<Pair<String, String>>,
+    val modelResolution: String
+)
+
+data class EmergencyEvaluationResult(
+    val scorePercent: Int,
+    val passed: Boolean,
+    val pointsEarned: Int,
+    val checkResults: List<RuleEvaluation>,
+    val safetyWarnings: List<String>,
+    val modelSolution: String
+)
+
