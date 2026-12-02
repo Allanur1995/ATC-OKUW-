@@ -1,0 +1,6 @@
+{
+  "name": "ATC Pro Okuw",
+  "description": "Air Traffic Controller and Flight Dispatcher training simulation, METAR/TAF decoder, phraseology drills, and AI emergency scenarios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
