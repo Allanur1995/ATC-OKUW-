@@ -13,7 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,9 +24,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.PhraseologyRoomStats
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun DashboardScreen(
@@ -35,6 +39,7 @@ fun DashboardScreen(
     userDisplayName: String,
     userRankTitle: String,
     totalRatingScore: Long,
+    roomPhraseologyStats: PhraseologyRoomStats = PhraseologyRoomStats(),
     currentLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
     onNavigate: (String) -> Unit
@@ -183,6 +188,14 @@ fun DashboardScreen(
                 }
             }
 
+            // Room Database Phraseology Progress & Streaks Card
+            item(span = { GridItemSpan(2) }) {
+                RoomPhraseologyStatsCard(
+                    stats = roomPhraseologyStats,
+                    onPracticeClick = { onNavigate("radio") }
+                )
+            }
+
             item(span = { GridItemSpan(2) }) {
                 Text(
                     text = s.modulesHeader,
@@ -320,3 +333,311 @@ fun ModuleCard(item: ModuleItem, onClick: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun RoomPhraseologyStatsCard(
+    stats: PhraseologyRoomStats,
+    onPracticeClick: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    val sdf = remember { SimpleDateFormat("HH:mm, dd MMM", Locale.getDefault()) }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("room_phraseology_stats_card"),
+        colors = CardDefaults.cardColors(containerColor = AtcSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(RadarCyan.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = RadarCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = s.roomStatsTitle,
+                            color = RadarCyan,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "SQLite Room • Offline Persistence",
+                            color = RadarTextGray,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                Surface(
+                    color = RadarGreen.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = "ROOM DB",
+                        color = RadarGreen,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            // 4 Key KPI Tiles (Accuracy, Clean Streak, Day Streak, Total Drills)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Accuracy Tile
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    color = RadarDarkBg,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "${stats.averageScorePercent}%",
+                            color = if (stats.averageScorePercent >= 70) RadarGreen else RadarAmber,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = s.roomAccuracyRate,
+                            color = RadarTextGray,
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Clean Streak Tile
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    color = RadarDarkBg,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "🔥 ${stats.compliantStreak}",
+                            color = RadarAmber,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = s.roomCleanStreak,
+                            color = RadarTextGray,
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Day Streak Tile
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    color = RadarDarkBg,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "📅 ${stats.dayStreak}d",
+                            color = RadarCyan,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = s.roomDayStreak,
+                            color = RadarTextGray,
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Total Drills Tile
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    color = RadarDarkBg,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "${stats.totalAttempts}",
+                            color = RadarPurple,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = s.roomTotalDrills,
+                            color = RadarTextGray,
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Compliance Progress Bar
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${stats.compliantCount} / ${stats.totalAttempts.coerceAtLeast(1)} Compliant (${stats.complianceRatePercent}%)",
+                        color = RadarTextWhite,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (stats.totalAttempts == 0) "No local drills yet" else "Room Tracked",
+                        color = RadarTextGray,
+                        fontSize = 10.sp
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { (stats.complianceRatePercent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = RadarGreen,
+                    trackColor = RadarDarkBg
+                )
+            }
+
+            // Recent Drill Records Preview (last 3 entries)
+            if (stats.recentRecords.isNotEmpty()) {
+                HorizontalDivider(color = RadarCyan.copy(alpha = 0.15f))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = s.roomRecentDrills,
+                        color = RadarTextGray,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    stats.recentRecords.take(3).forEach { rec ->
+                        Surface(
+                            color = RadarDarkBg,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        color = (if (rec.isCompliant) RadarGreen else RadarRed).copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (rec.isCompliant) "✓ PASS" else "✗ RETRY",
+                                            color = if (rec.isCompliant) RadarGreen else RadarRed,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "${rec.station} • ${rec.phase.ifBlank { rec.drillId }}",
+                                        color = RadarTextWhite,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "${rec.scorePercent}%",
+                                        color = if (rec.scorePercent >= 70) RadarGreen else RadarAmber,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = sdf.format(Date(rec.timestamp)),
+                                        color = RadarTextGray,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quick practice action
+            OutlinedButton(
+                onClick = onPracticeClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .testTag("dashboard_practice_rt_btn"),
+                border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = RadarCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Radio Frazeologiýa Türgenleşigine Geç",
+                    color = RadarCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+

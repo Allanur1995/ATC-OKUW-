@@ -228,4 +228,54 @@ class AtcDomainUnitTest {
         assertEquals("5", dto.wspd)
         assertEquals("10+", dto.visib)
     }
+
+    @Test
+    fun roomDatabasePhraseologyStatsAndStreaksCalculateCorrectly() {
+        val now = System.currentTimeMillis()
+        val records = listOf(
+            com.example.data.PhraseologyDrillRecordEntity(
+                id = 1L,
+                drillId = "d1",
+                station = "UTAM",
+                phase = "Delivery",
+                scorePercent = 100,
+                isCompliant = true,
+                protocol = "ICAO",
+                timestamp = now
+            ),
+            com.example.data.PhraseologyDrillRecordEntity(
+                id = 2L,
+                drillId = "d2",
+                station = "UTAM",
+                phase = "Tower",
+                scorePercent = 90,
+                isCompliant = true,
+                protocol = "ICAO",
+                timestamp = now - 3600_000L
+            ),
+            com.example.data.PhraseologyDrillRecordEntity(
+                id = 3L,
+                drillId = "d3",
+                station = "UTAA",
+                phase = "Approach",
+                scorePercent = 60,
+                isCompliant = false,
+                protocol = "ICAO",
+                timestamp = now - 7200_000L
+            )
+        )
+
+        val stats = com.example.data.AtcRoomDatabase.calculateStats(records)
+        assertEquals(3, stats.totalAttempts)
+        assertEquals(2, stats.compliantCount)
+        assertEquals(83, stats.averageScorePercent)
+        assertEquals(66, stats.complianceRatePercent)
+        assertEquals(2, stats.compliantStreak)
+        assertEquals(1, stats.dayStreak)
+        assertEquals(3, stats.recentRecords.size)
+
+        val emptyStats = com.example.data.AtcRoomDatabase.calculateStats(emptyList())
+        assertEquals(0, emptyStats.totalAttempts)
+        assertEquals(0, emptyStats.compliantStreak)
+    }
 }

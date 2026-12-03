@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiStreamState
 import com.example.ai.GeminiAtcHelper
+import com.example.data.AtcRoomDatabase
 import com.example.data.LeaderboardEntry
 import com.example.data.LeaderboardRepository
 import com.example.data.LiveMetarRepository
+import com.example.data.PhraseologyDrillRecordEntity
+import com.example.data.PhraseologyRoomStats
 import com.example.data.TrainingLog
 import com.example.data.TrainingPreferencesRepository
 import com.example.data.UtamTrainingRepository
@@ -46,6 +49,7 @@ sealed interface UiState<out T> {
 class AtcViewModel(
     private val leaderboardRepository: LeaderboardRepository,
     private val prefsRepository: TrainingPreferencesRepository,
+    private val roomDatabase: AtcRoomDatabase? = null,
     val currentUserId: String,
     initialDisplayName: String
 ) : ViewModel() {
@@ -61,6 +65,12 @@ class AtcViewModel(
 
     val dailyActivity: StateFlow<Map<String, Int>> = prefsRepository.observeDailyActivity(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyMap())
+
+    val roomPhraseologyStats: StateFlow<PhraseologyRoomStats> = roomDatabase?.phraseologyDrillDao()
+        ?.getAllRecords()
+        ?.map { AtcRoomDatabase.calculateStats(it) }
+        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), PhraseologyRoomStats())
+        ?: MutableStateFlow(PhraseologyRoomStats()).asStateFlow()
 
     private val _displayName = MutableStateFlow(initialDisplayName.ifBlank { "UTAM Dispetçer" })
     val displayName: StateFlow<String> = _displayName.asStateFlow()
@@ -391,6 +401,21 @@ class AtcViewModel(
                     points = 15,
                     passed = true,
                     protocol = _selectedProtocol.value.shortLabel
+                )
+            }
+        }
+
+        if (roomDatabase != null) {
+            viewModelScope.launch {
+                roomDatabase.phraseologyDrillDao().insertRecord(
+                    PhraseologyDrillRecordEntity(
+                        drillId = drill.id.toString(),
+                        station = drill.station,
+                        phase = drill.phase,
+                        scorePercent = result.scorePercent,
+                        isCompliant = result.isCompliant,
+                        protocol = _selectedProtocol.value.shortLabel
+                    )
                 )
             }
         }

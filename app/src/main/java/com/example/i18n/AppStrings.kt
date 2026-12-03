@@ -150,7 +150,14 @@ data class AppStrings(
     val radarVoiceHint: String,
     val towerVoiceHint: String,
     val quickRefTabPhonetic: String,
-    val radar2dRwyLabel: String
+    val radar2dRwyLabel: String,
+    // Room Database Stats
+    val roomStatsTitle: String,
+    val roomAccuracyRate: String,
+    val roomCleanStreak: String,
+    val roomDayStreak: String,
+    val roomTotalDrills: String,
+    val roomRecentDrills: String
 )
 
 val TmStrings = AppStrings(
@@ -279,7 +286,13 @@ val TmStrings = AppStrings(
     radarVoiceHint = "Mysal: TUA402 descend 4000ft cleared ILS runway 35L",
     towerVoiceHint = "Mysal: TUA315 taxi / cleared takeoff / cleared to land",
     quickRefTabPhonetic = "Fonetika Maşk",
-    radar2dRwyLabel = "2D Zolak & Rulýož"
+    radar2dRwyLabel = "2D Zolak & Rulýož",
+    roomStatsTitle = "ÝERLI ROOM STATISTIKA (FRAZEOLOGIÝA)",
+    roomAccuracyRate = "Ortaça Dogrulyk",
+    roomCleanStreak = "Yzygiderli Arassa",
+    roomDayStreak = "Gün Seriýasy",
+    roomTotalDrills = "Jemi Türgenleşik",
+    roomRecentDrills = "Soňky Frazeologiýa Ýazgylary"
 )
 
 val RuStrings = AppStrings(
@@ -408,7 +421,13 @@ val RuStrings = AppStrings(
     radarVoiceHint = "Пример: TUA402 descend 4000ft cleared ILS runway 35L",
     towerVoiceHint = "Пример: TUA315 taxi / cleared takeoff / cleared to land",
     quickRefTabPhonetic = "Фонетика (ICAO)",
-    radar2dRwyLabel = "2D ВПП и Рулёжки"
+    radar2dRwyLabel = "2D ВПП и Рулёжки",
+    roomStatsTitle = "ЛОКАЛЬНАЯ СТАТИСТИКА ROOM (ФРАЗЕОЛОГИЯ)",
+    roomAccuracyRate = "Средняя точность",
+    roomCleanStreak = "Серия без ошибок",
+    roomDayStreak = "Серия дней",
+    roomTotalDrills = "Всего тренировок",
+    roomRecentDrills = "Последние радиообмены"
 )
 
 val EnStrings = AppStrings(
@@ -537,7 +556,13 @@ val EnStrings = AppStrings(
     radarVoiceHint = "Try: TUA402 descend 4000ft cleared ILS runway 35L",
     towerVoiceHint = "Try: TUA315 taxi / cleared takeoff / cleared to land",
     quickRefTabPhonetic = "Phonetic Drill",
-    radar2dRwyLabel = "2D RWY & TWY"
+    radar2dRwyLabel = "2D RWY & TWY",
+    roomStatsTitle = "LOCAL ROOM STATS (PHRASEOLOGY)",
+    roomAccuracyRate = "Average Accuracy",
+    roomCleanStreak = "Clean Streak",
+    roomDayStreak = "Day Streak",
+    roomTotalDrills = "Total Drills",
+    roomRecentDrills = "Recent Phraseology Records"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

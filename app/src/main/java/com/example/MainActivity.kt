@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                                             AtcViewModel(
                                                 leaderboardRepository = LeaderboardRepository(db),
                                                 prefsRepository = prefsRepository,
+                                                roomDatabase = com.example.data.AtcRoomDatabase.getDatabase(app),
                                                 currentUserId = user.uid,
                                                 initialDisplayName = user.displayName ?: "UTAM Dispetçer"
                                             )
@@ -140,6 +141,7 @@ class MainActivity : ComponentActivity() {
                                 val isWeatherRefreshing by viewModel.isWeatherRefreshing.collectAsStateWithLifecycle()
                                 val weatherStatusText by viewModel.weatherStatusText.collectAsStateWithLifecycle()
                                 val lastRadarVoiceFeedback by viewModel.lastRadarVoiceFeedback.collectAsStateWithLifecycle()
+                                val roomPhraseologyStats by viewModel.roomPhraseologyStats.collectAsStateWithLifecycle()
 
                                 val shownName = myEntry?.displayName?.takeIf { it.isNotBlank() } ?: displayName
                                 val shownRank = myEntry?.rankTitle ?: "UTAM ATC"
@@ -153,6 +155,7 @@ class MainActivity : ComponentActivity() {
                                             userDisplayName = shownName,
                                             userRankTitle = shownRank,
                                             totalRatingScore = totalRating,
+                                            roomPhraseologyStats = roomPhraseologyStats,
                                             currentLanguage = selectedLanguage,
                                             onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
                                             onNavigate = { route ->
