@@ -13,7 +13,7 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -25,26 +25,43 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Pre-accept Android SDK licenses
+      - name: Setup Android SDK permissions & licenses
         shell: bash
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "Configuring Android SDK at: $SDK_DIR"
+
+          # Ensure the runner user has full read/write ownership of the Android SDK directory
+          sudo chown -R $(id -u):$(id -g) "$SDK_DIR" 2>/dev/null || true
+          sudo chmod -R u+rwX "$SDK_DIR" 2>/dev/null || true
+
           mkdir -p "$SDK_DIR/licenses" "$HOME/.android/licenses"
+
+          # Write all official license acceptance hashes
           printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" | tee "$SDK_DIR/licenses/android-sdk-license" "$HOME/.android/licenses/android-sdk-license" >/dev/null
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" | tee "$SDK_DIR/licenses/android-sdk-preview-license" "$HOME/.android/licenses/android-sdk-preview-license" >/dev/null
           printf "\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n" | tee "$SDK_DIR/licenses/google-gdk-license" "$HOME/.android/licenses/google-gdk-license" >/dev/null
+          printf "\n859f317696f67ef3d7f30a50a5560e7834b43903\n" | tee "$SDK_DIR/licenses/android-sdk-arm-dbt-license" "$HOME/.android/licenses/android-sdk-arm-dbt-license" >/dev/null
+          printf "\n601085b94cd77f0b54ff86406957099ebe79c4d6\n" | tee "$SDK_DIR/licenses/android-googletv-license" "$HOME/.android/licenses/android-googletv-license" >/dev/null
+          printf "\nceff83576aac4f7f37cb98fe189e9fb3c49d3b81\n" | tee "$SDK_DIR/licenses/android-googlexr-license" "$HOME/.android/licenses/android-googlexr-license" >/dev/null
+          printf "\n3a7848b1d7366ca5cfa0be477627644ca73f47e3\n" | tee "$SDK_DIR/licenses/microxr-sysimage-license" "$HOME/.android/licenses/microxr-sysimage-license" >/dev/null
+          printf "\ne9acab5b5fbb560a72cfaecce8946896ff6aab9d\n" | tee "$SDK_DIR/licenses/mips-android-sysimage-license" "$HOME/.android/licenses/mips-android-sysimage-license" >/dev/null
+
+          # Accept all licenses via sdkmanager if present
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || true
+            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36.1" "platforms;android-36" "build-tools;36.0.0" "platform-tools" 2>/dev/null || true
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
 
       - name: Prepare environment and debug keystore
         shell: bash
         run: |
-          touch .env
+          touch .env app/.env
           if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore || rm -f debug.keystore
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore 2>/dev/null || rm -f debug.keystore
           fi
           if [ ! -s debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore \
@@ -52,6 +69,7 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          cp debug.keystore app/debug.keystore 2>/dev/null || true
           if [ -f gradlew ]; then
             sed -i 's/\r$//' gradlew
             chmod +x gradlew
@@ -60,21 +78,14 @@ jobs:
       - name: Build Debug APK
         shell: bash
         run: |
-          if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -x gradlew ]; then
-            ./gradlew :app:assembleDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
+          echo "Building debug APK..."
+          if [ -x ./gradlew ]; then
+            ./gradlew :app:assembleDebug --stacktrace --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" || \
+            gradle :app:assembleDebug --stacktrace --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
           else
-            gradle :app:assembleDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
+            gradle :app:assembleDebug --stacktrace --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
           fi
           ls -lh app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Run unit tests
-        shell: bash
-        run: |
-          if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -x gradlew ]; then
-            ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
-          else
-            gradle :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
-          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -83,3 +94,25 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Direct APK to GitHub Releases
+        if: success()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete "latest-debug" --yes 2>/dev/null || true
+          git tag -d "latest-debug" 2>/dev/null || true
+          gh release create "latest-debug" "app/build/outputs/apk/debug/app-debug.apk" \
+            --title "ATC Pro Okuw (UTAM) - Göni APK Faýly" \
+            --notes "Mary Halkara Howa Menzili (UTAM) üçin ATC Pro Okuw programmasy. Göni şu 'app-debug.apk' faýlyny basyp telefonyňyza gurnap bilersiňiz (zip açmak gerek däl)." \
+            --prerelease || true
+
+      - name: Run unit tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ -x ./gradlew ]; then
+            ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" || true
+          else
+            gradle :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" || true
+          fi

@@ -10,11 +10,16 @@ Awiadispetçerler we uçuş dispetçerleri üçin **Mary Halkara Howa Menzili (U
 - **METAR / TAF Dekoder & Live Karta:** Retrofit arkaly aviationweather.gov API-dan hakyky wagt howa maglumatlaryny çekmek we sebit howa kartasy.
 - **Dispetçer Gurallary & ICAO Fonetika:** EFS stripler, TOD hasaplaýjy, ICAO fonetik elipbiý okaýyş we sesli diňleme maşky.
 
-## GitHub-da APK ýükläp almak we gurnamak (How to get APK)
-Bu taslamada GitHub Actions üçin awtomatiki APK gurluş faýly (`.github/workflows/build-apk.yml`) bar:
+## Telefonyňyza APK ýükläp almak we gurnamak (Iň aňsat 2 usul)
 
-1. **GitHub-a iberiň (Push):** AI Studio-dan taslamany GitHub-a push ediň (ýa-da zip göçürip alyp git bilen goşuň).
-2. **Actions bölümine giriň:** Repositoriýaňyzda ýokardaky **Actions** menýusyna basyň.
-3. **Işi saýlaň:** **Build Android APK** atly ýaşyl gutaran işe basyň.
-4. **Artifacts (APK) göçürip alyň:** Sahypanyň iň aşagyna düşüp, **Artifacts** bölümindäki **`ATC-Pro-Okuw-UTAM-debug-apk`** düwmesine basyň.
-5. **Gurnaň:** Göçürilen `.zip` faýlyny açyň (extract/unzip ediň). Içindäki **`app-debug.apk`** faýlyny Android telefona geçirip göni gurnaň!
+### 1-nji Usul (Iň aňsady — Göni APK):
+1. Taslamany GitHub-a push ediň.
+2. Repositoriýaňyzyň baş sahypasyndaky sag tarapda ýerleşýän **Releases** (Çykyşlar) bölümine giriň.
+3. **`latest-debug`** çykyşyndan göni **`app-debug.apk`** faýlyna basyp telefonyňyza ýükläň we gurnaň (arhiw açmak gerek däl!).
+
+### 2-nji Usul (Actions Artifacts arkaly):
+1. GitHub-da ýokardaky **Actions** menýusyna basyň.
+2. **Build Android APK** atly iň soňky ýaşyl işe basyň.
+3. Aşakda **Artifacts** bölümindäki **`ATC-Pro-Okuw-UTAM-debug-apk`** faýlyny göçürip alyň.
+4. Göçürilen `.zip` faýlyny telefonyňyzyň faýl dolandyryjysynda (Files / Provodnik) **açyň (Extract/Unzip ediň)**.
+5. Içindäki **`app-debug.apk`** faýlyna basyp programmaňyzy gurnaň!
