@@ -52,19 +52,24 @@ data class TrainingLog(
 )
 
 class LeaderboardRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val db: FirebaseFirestore? = null,
+    private val auth: FirebaseAuth? = null
 ) {
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
+        return auth?.currentUser?.uid
             ?: throw IllegalStateException("Ulanyjy Google bilen girmeli (Sign-in required).")
     }
 
     fun observeLeaderboard(): Flow<List<LeaderboardEntry>> = flow {
+        val firestore = db
+        if (firestore == null || auth == null) {
+            emit(emptyList())
+            return@flow
+        }
         val uid = requireUserId()
         val path = "leaderboard"
         emitAll(
-            db.collection(path)
+            firestore.collection(path)
                 .whereEqualTo("visibility", "public")
                 .snapshots()
                 .map { snapshot ->
@@ -88,11 +93,16 @@ class LeaderboardRepository(
     }
 
     fun observeTrainingLogs(userId: String): Flow<List<TrainingLog>> = flow {
+        val firestore = db
+        if (firestore == null || auth == null) {
+            emit(emptyList())
+            return@flow
+        }
         val uid = requireUserId()
         check(uid == userId) { "Signed-in user mismatch" }
         val path = "users/$userId/training_logs"
         emitAll(
-            db.collection("users").document(userId).collection("training_logs")
+            firestore.collection("users").document(userId).collection("training_logs")
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -115,11 +125,12 @@ class LeaderboardRepository(
     }
 
     suspend fun ensureUserProfile(userId: String, defaultDisplayName: String): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
         val docPath = "leaderboard/$userId"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            val docRef = db.collection("leaderboard").document(userId)
+            val docRef = firestore.collection("leaderboard").document(userId)
             val snap = docRef.get().await()
             if (!snap.exists()) {
                 val safeName = sanitizeDisplayName(defaultDisplayName)
@@ -156,6 +167,7 @@ class LeaderboardRepository(
         passed: Boolean,
         protocol: String
     ): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
         val clampedPoints = scoreAwarded.coerceIn(0, 500)
         val safeModule = if (module in listOf("QUIZ", "PHRASEOLOGY", "EMERGENCY")) module else "QUIZ"
         val safeTitle = title.trim().take(150).ifEmpty { "UTAM Drill" }
@@ -168,7 +180,7 @@ class LeaderboardRepository(
             check(uid == userId) { "Signed-in user mismatch" }
 
             // 1. Append training log
-            val logRef = db.collection("users").document(uid).collection("training_logs").document()
+            val logRef = firestore.collection("users").document(uid).collection("training_logs").document()
             val logPayload = mapOf(
                 "userId" to uid,
                 "module" to safeModule,
@@ -181,7 +193,7 @@ class LeaderboardRepository(
             logRef.set(logPayload).await()
 
             // 2. Update or initialize leaderboard entry
-            val boardRef = db.collection("leaderboard").document(uid)
+            val boardRef = firestore.collection("leaderboard").document(uid)
             val existingSnap = boardRef.get().await()
             if (!existingSnap.exists()) {
                 val initialScore = clampedPoints.toLong()
@@ -233,12 +245,13 @@ class LeaderboardRepository(
     }
 
     suspend fun updateDisplayName(userId: String, newName: String): Result<Unit> {
+        val firestore = db ?: return Result.success(Unit)
         val docPath = "leaderboard/$userId"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
             val safeName = sanitizeDisplayName(newName)
-            val docRef = db.collection("leaderboard").document(uid)
+            val docRef = firestore.collection("leaderboard").document(uid)
             val snap = docRef.get().await()
             if (snap.exists()) {
                 docRef.update(

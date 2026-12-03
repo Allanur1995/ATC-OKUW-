@@ -33,6 +33,7 @@ import com.example.ui.theme.AtcBackground
 import com.example.ui.theme.MyApplicationTheme
 import com.example.viewmodel.AtcViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -40,6 +41,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
@@ -66,6 +68,13 @@ class MainActivity : ComponentActivity() {
             val preAuthScope = rememberCoroutineScope()
             val selectedLanguage by prefsRepository.selectedLanguage
                 .collectAsStateWithLifecycle(initialValue = AppLanguage.TM)
+            val isFirebaseConfigured = remember(appContext) {
+                try {
+                    FirebaseApp.getApps(appContext).isNotEmpty() || FirebaseApp.initializeApp(appContext) != null
+                } catch (_: Exception) {
+                    false
+                }
+            }
 
             CompositionLocalProvider(LocalAppStrings provides stringsFor(selectedLanguage)) {
                 MyApplicationTheme {
@@ -73,10 +82,13 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = AtcBackground
                     ) {
-                        val currentUser by remember { Firebase.auth.authStateFlow() }
-                            .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+                        val currentUser by remember(isFirebaseConfigured) {
+                            if (isFirebaseConfigured) Firebase.auth.authStateFlow() else flowOf(null)
+                        }.collectAsStateWithLifecycle(
+                            initialValue = if (isFirebaseConfigured) Firebase.auth.currentUser else null
+                        )
 
-                        if (currentUser == null) {
+                        if (isFirebaseConfigured && currentUser == null) {
                             AuthScreen(
                                 currentLanguage = selectedLanguage,
                                 onSelectLanguage = { lang ->
@@ -85,28 +97,34 @@ class MainActivity : ComponentActivity() {
                                 onAuthSuccess = {}
                             )
                         } else {
-                            val user = currentUser!!
-                            key(user.uid) {
+                            val activeUid = currentUser?.uid ?: "local-utam-trainee"
+                            val activeName = currentUser?.displayName ?: "UTAM Dispetçer"
+                            key(activeUid) {
                                 val context = LocalContext.current
                                 val scope = rememberCoroutineScope()
                                 val credentialManager = remember { CredentialManager.create(context) }
 
                                 val viewModel: AtcViewModel = viewModel(
-                                    key = user.uid,
+                                    key = activeUid,
                                     factory = viewModelFactory {
                                         initializer {
                                             val app = checkNotNull(
                                                 this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                                             )
-                                            val db = FirebaseFirestore.getInstance(
-                                                app.getString(R.string.firestore_database_id)
-                                            )
+                                            val repo = if (isFirebaseConfigured) {
+                                                val db = FirebaseFirestore.getInstance(
+                                                    app.getString(R.string.firestore_database_id)
+                                                )
+                                                LeaderboardRepository(db, Firebase.auth)
+                                            } else {
+                                                LeaderboardRepository(null, null)
+                                            }
                                             AtcViewModel(
-                                                leaderboardRepository = LeaderboardRepository(db),
+                                                leaderboardRepository = repo,
                                                 prefsRepository = prefsRepository,
                                                 roomDatabase = com.example.data.AtcRoomDatabase.getDatabase(app),
-                                                currentUserId = user.uid,
-                                                initialDisplayName = user.displayName ?: "UTAM Dispetçer"
+                                                currentUserId = activeUid,
+                                                initialDisplayName = activeName
                                             )
                                         }
                                     }
