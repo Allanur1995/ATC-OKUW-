@@ -2,9 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
   pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -24,12 +22,13 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses and install SDK 36.1
+      - name: Accept Android SDK licenses and install SDK 36
         shell: bash
         run: |
           set +o pipefail
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36.1" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platform-tools" "build-tools;36.0.0" "platforms;android-36" || true
+          sdkmanager "platforms;android-36.1" || true
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -61,7 +60,7 @@ jobs:
       - name: Run domain unit tests
         shell: bash
         run: |
-          GRADLE_ARGS="--no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g"
+          GRADLE_ARGS="--no-daemon --max-workers=2"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -x gradlew ]; then
             ./gradlew :app:testDebugUnitTest --tests "com.example.AtcDomainUnitTest" $GRADLE_ARGS
           else
@@ -71,12 +70,13 @@ jobs:
       - name: Build Debug APK
         shell: bash
         run: |
-          GRADLE_ARGS="--no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g"
+          GRADLE_ARGS="--no-daemon --max-workers=2"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -x gradlew ]; then
             ./gradlew :app:assembleDebug $GRADLE_ARGS
           else
             gradle :app:assembleDebug $GRADLE_ARGS
           fi
+          ls -lh app/build/outputs/apk/debug/*.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

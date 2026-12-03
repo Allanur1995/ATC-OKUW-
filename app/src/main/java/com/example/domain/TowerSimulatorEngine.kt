@@ -189,7 +189,7 @@ object TowerSimulatorEngine {
                                 TowerTransmissionLog(
                                     id = "log_${System.nanoTime()}",
                                     speaker = "SYS",
-                                    message = conflictMsg!!,
+                                    message = conflictMsg,
                                     isAlert = true
                                 )
                             )
@@ -338,7 +338,7 @@ object TowerSimulatorEngine {
                                 infractionsDelta += 1
                                 scoreDelta -= 10
                                 conflictWarn = "CONFLICT: Cleared ${ac.callsign} Line Up while RWY 35L occupied!"
-                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn!!, isAlert = true))
+                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn, isAlert = true))
                                 ac
                             } else {
                                 newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, behind landing traffic / runway clear, line up and wait RWY 35L."))
@@ -354,7 +354,7 @@ object TowerSimulatorEngine {
                                 infractionsDelta += 1
                                 scoreDelta -= 15
                                 conflictWarn = "UNSAFE CLEARANCE: RWY 35L is occupied! Hold ${ac.callsign} short!"
-                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn!!, isAlert = true))
+                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn, isAlert = true))
                                 ac
                             } else {
                                 newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, wind ${state.windText}, RWY 35L cleared for takeoff."))
@@ -368,7 +368,7 @@ object TowerSimulatorEngine {
                         if (ac.phase == TowerFlightPhase.FINAL_APPROACH) {
                             if (rwyOccupied) {
                                 conflictWarn = "CAUTION: Landing clearance given while RWY 35L still occupied! Clear runway or Go-Around!"
-                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn!!, isAlert = true))
+                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn, isAlert = true))
                             }
                             newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, wind ${state.windText}, RWY 35L cleared to land."))
                             newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Cleared to land RWY 35L, ${ac.callsign}."))
