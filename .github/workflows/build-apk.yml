@@ -22,13 +22,22 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses and install SDK 36
+      - name: Pre-accept Android SDK licenses and install SDK 36
         shell: bash
         run: |
-          set +o pipefail
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "build-tools;36.0.0" "platforms;android-36" || true
-          sdkmanager "platforms;android-36.1" || true
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          printf "\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n" > "$SDK_ROOT/licenses/google-gdk-license"
+
+          SDKMANAGER_BIN="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
+          if [ -x "$SDKMANAGER_BIN" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER_BIN" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER_BIN" "platform-tools" "build-tools;36.0.0" "platforms;android-36" || true
+            "$SDKMANAGER_BIN" "platforms;android-36.1" || true
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -60,21 +69,21 @@ jobs:
       - name: Run domain unit tests
         shell: bash
         run: |
-          GRADLE_ARGS="--no-daemon --max-workers=2"
+          GRADLE_ARGS=(--no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8")
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -x gradlew ]; then
-            ./gradlew :app:testDebugUnitTest --tests "com.example.AtcDomainUnitTest" $GRADLE_ARGS
+            ./gradlew :app:testDebugUnitTest --tests "com.example.AtcDomainUnitTest" "${GRADLE_ARGS[@]}"
           else
-            gradle :app:testDebugUnitTest --tests "com.example.AtcDomainUnitTest" $GRADLE_ARGS
+            gradle :app:testDebugUnitTest --tests "com.example.AtcDomainUnitTest" "${GRADLE_ARGS[@]}"
           fi
 
       - name: Build Debug APK
         shell: bash
         run: |
-          GRADLE_ARGS="--no-daemon --max-workers=2"
+          GRADLE_ARGS=(--no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8")
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -x gradlew ]; then
-            ./gradlew :app:assembleDebug $GRADLE_ARGS
+            ./gradlew :app:assembleDebug "${GRADLE_ARGS[@]}"
           else
-            gradle :app:assembleDebug $GRADLE_ARGS
+            gradle :app:assembleDebug "${GRADLE_ARGS[@]}"
           fi
           ls -lh app/build/outputs/apk/debug/*.apk
 

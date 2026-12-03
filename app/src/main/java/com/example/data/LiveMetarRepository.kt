@@ -5,11 +5,9 @@ import com.example.model.FlightCategory
 import com.example.model.MetarData
 import com.example.model.WeatherMapStation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONArray
-import java.util.concurrent.TimeUnit
 
 data class LiveWeatherFetchResult(
     val stations: List<WeatherMapStation>,
@@ -112,75 +110,65 @@ object LiveMetarRepository {
         )
     )
 
-    private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .build()
-    }
-
     suspend fun fetchLiveRegionalWeather(): LiveWeatherFetchResult = withContext(Dispatchers.IO) {
         val ids = airportSeeds.joinToString(",") { it.icao }
-        val url = "https://aviationweather.gov/api/data/metar?ids=$ids&format=json"
         val liveMap = mutableMapOf<String, WeatherMapStation>()
+        val liveTafMap = mutableMapOf<String, String>()
         var apiSucceeded = false
-        var statusNote = "Offline / cached METARs"
+        var statusNote = "Offline / cached METAR & TAF"
 
         try {
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", "ATCProTrainerUTAM/1.0")
-                .build()
+            val (metarDtos, tafDtos) = coroutineScope {
+                val metarDeferred = async { AviationWeatherApi.service.getMetars(ids) }
+                val tafDeferred = async { runCatching { AviationWeatherApi.service.getTafs(ids) }.getOrDefault(emptyList()) }
+                metarDeferred.await() to tafDeferred.await()
+            }
 
-            client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val body = resp.body?.string().orEmpty()
-                    if (body.trim().startsWith("[")) {
-                        val arr = JSONArray(body)
-                        for (i in 0 until arr.length()) {
-                            val obj = arr.getJSONObject(i)
-                            val icao = obj.optString("icaoId").uppercase()
-                            val seed = airportSeeds.firstOrNull { it.icao == icao } ?: continue
-                            val rawOb = obj.optString("rawOb").ifBlank { seed.fallbackRaw }
-                            val wdir = obj.optInt("wdir", extractWindDir(rawOb))
-                            val wspd = obj.optInt("wspd", extractWindSpd(rawOb))
-                            val temp = if (obj.has("temp") && !obj.isNull("temp")) obj.optDouble("temp").toInt().toString() else "--"
-                            val dewp = if (obj.has("dewp") && !obj.isNull("dewp")) obj.optDouble("dewp").toInt().toString() else "--"
-                            val altim = if (obj.has("altim") && !obj.isNull("altim")) "Q${obj.optDouble("altim").toInt()}" else extractQnh(rawOb)
-                            val visib = obj.optString("visib").ifBlank { extractVis(rawOb) }
-                            val fltCatStr = obj.optString("fltCat").uppercase()
-                            val fltCat = when (fltCatStr) {
-                                "LIFR" -> FlightCategory.LIFR
-                                "IFR" -> FlightCategory.IFR
-                                "MVFR" -> FlightCategory.MVFR
-                                "VFR" -> FlightCategory.VFR
-                                else -> inferCategoryFromRaw(rawOb)
-                            }
-                            val ceiling = extractCeiling(rawOb)
-                            liveMap[icao] = WeatherMapStation(
-                                icao = icao,
-                                name = seed.name,
-                                lat = seed.lat,
-                                lon = seed.lon,
-                                flightCategory = fltCat,
-                                windDirDeg = wdir,
-                                windSpeedKt = wspd,
-                                visibilityText = visib,
-                                ceilingText = ceiling,
-                                tempDewText = "$temp°/$dewp°C",
-                                qnhText = altim,
-                                rawMetar = rawOb,
-                                isLiveFromApi = true
-                            )
-                        }
-                        if (liveMap.isNotEmpty()) {
-                            apiSucceeded = true
-                            statusNote = "Live NOAA / AviationWeather.gov (${liveMap.size}/${airportSeeds.size} active)"
-                        }
-                    }
-                } else {
-                    statusNote = "HTTP ${resp.code} — using cached UTAM/regional METARs"
+            tafDtos.forEach { taf ->
+                val icao = taf.icaoId?.uppercase().orEmpty()
+                val rawTaf = taf.rawTAF.orEmpty()
+                if (icao.isNotBlank() && rawTaf.isNotBlank()) {
+                    liveTafMap[icao] = rawTaf
                 }
+            }
+
+            metarDtos.forEach { dto ->
+                val icao = dto.icaoId?.uppercase().orEmpty()
+                val seed = airportSeeds.firstOrNull { it.icao == icao } ?: return@forEach
+                val rawOb = dto.rawOb?.takeIf { it.isNotBlank() } ?: seed.fallbackRaw
+                val wdir = dto.wdir?.toDoubleOrNull()?.toInt() ?: extractWindDir(rawOb)
+                val wspd = dto.wspd?.toDoubleOrNull()?.toInt() ?: extractWindSpd(rawOb)
+                val temp = dto.temp?.toDoubleOrNull()?.toInt()?.toString() ?: "--"
+                val dewp = dto.dewp?.toDoubleOrNull()?.toInt()?.toString() ?: "--"
+                val altim = dto.altim?.toDoubleOrNull()?.let { "Q${it.toInt()}" } ?: extractQnh(rawOb)
+                val visib = dto.visib?.takeIf { it.isNotBlank() } ?: extractVis(rawOb)
+                val fltCat = when (dto.fltCat?.uppercase()) {
+                    "LIFR" -> FlightCategory.LIFR
+                    "IFR" -> FlightCategory.IFR
+                    "MVFR" -> FlightCategory.MVFR
+                    "VFR" -> FlightCategory.VFR
+                    else -> inferCategoryFromRaw(rawOb)
+                }
+                liveMap[icao] = WeatherMapStation(
+                    icao = icao,
+                    name = seed.name,
+                    lat = seed.lat,
+                    lon = seed.lon,
+                    flightCategory = fltCat,
+                    windDirDeg = wdir,
+                    windSpeedKt = wspd,
+                    visibilityText = visib,
+                    ceilingText = extractCeiling(rawOb),
+                    tempDewText = "$temp°/$dewp°C",
+                    qnhText = altim,
+                    rawMetar = rawOb,
+                    isLiveFromApi = true
+                )
+            }
+
+            if (liveMap.isNotEmpty()) {
+                apiSucceeded = true
+                statusNote = "Live Retrofit NOAA (${liveMap.size} METAR, ${liveTafMap.size} TAF)"
             }
         } catch (e: Exception) {
             statusNote = "Offline cache (${e.localizedMessage?.take(36) ?: "No network"})"
@@ -192,9 +180,9 @@ object LiveMetarRepository {
 
         val metarList = combinedStations.map { st ->
             val seed = airportSeeds.first { it.icao == st.icao }
-            MetarParser.parse(st.rawMetar).copy(
-                station = "${st.icao} (${seed.name})",
-                tafSummary = seed.fallbackTaf
+            val rawTaf = liveTafMap[st.icao] ?: seed.fallbackTaf
+            MetarParser.parse(st.rawMetar, rawTaf).copy(
+                station = "${st.icao} (${seed.name})"
             )
         }
 
@@ -209,7 +197,7 @@ object LiveMetarRepository {
     fun initialStations(): List<WeatherMapStation> = airportSeeds.map { buildFallbackStation(it) }
 
     private fun buildFallbackStation(seed: AirportSeed): WeatherMapStation {
-        val parsed = MetarParser.parse(seed.fallbackRaw)
+        val parsed = MetarParser.parse(seed.fallbackRaw, seed.fallbackTaf)
         return WeatherMapStation(
             icao = seed.icao,
             name = seed.name,

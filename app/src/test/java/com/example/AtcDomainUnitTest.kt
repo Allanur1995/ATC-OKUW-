@@ -210,4 +210,22 @@ class AtcDomainUnitTest {
         assertFalse(partialEval.allCorrect)
         assertEquals(75, partialEval.scorePercent)
     }
+
+    @Test
+    fun metarParserAndRetrofitMoshiDecodeTafAndMixedJsonTypes() {
+        val tafSummary = MetarParser.decodeTafSummary(
+            "TAF UTAM 021100Z 0212/0312 34007MPS 9999 SCT040 TEMPO 0218/0222 6000 HZ"
+        )
+        assertTrue(tafSummary.contains("02/12Z–03/12Z"))
+        assertTrue(tafSummary.contains("TEMPO (0218/0222)"))
+
+        val json = """{"icaoId":"UTAM","rawOb":"UTAM 021200Z VRB05MPS 9999 CAVOK 22/04 Q1018","wdir":"VRB","wspd":5,"temp":22.4,"dewp":4,"altim":1018.0,"visib":"10+","fltCat":"VFR"}"""
+        val adapter = com.example.data.AviationWeatherApi.moshi.adapter(com.example.data.MetarApiDto::class.java)
+        val dto = adapter.fromJson(json)
+        assertNotNull(dto)
+        assertEquals("UTAM", dto!!.icaoId)
+        assertEquals("VRB", dto.wdir)
+        assertEquals("5", dto.wspd)
+        assertEquals("10+", dto.visib)
+    }
 }

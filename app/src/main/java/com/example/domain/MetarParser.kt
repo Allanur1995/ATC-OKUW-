@@ -4,7 +4,7 @@ import com.example.model.MetarData
 
 object MetarParser {
 
-    fun parse(rawInput: String): MetarData {
+    fun parse(rawInput: String, rawTaf: String? = null): MetarData {
         val cleaned = rawInput.trim().uppercase().replace(Regex("\\s+"), " ")
         if (cleaned.isBlank()) {
             return MetarData(
@@ -22,14 +22,24 @@ object MetarParser {
             )
         }
 
+        val isTafInput = cleaned.startsWith("TAF")
         val tokens = cleaned.split(" ")
-        val station = tokens.firstOrNull { Regex("^[A-Z]{4}$").matches(it) && it != "METAR" && it != "SPECI" }
-            ?: "UTAM"
+        val station = tokens.firstOrNull {
+            Regex("^[A-Z]{4}$").matches(it) && it !in setOf("METAR", "SPECI", "TAF", "AMD", "COR", "AUTO")
+        } ?: "UTAM"
 
         val timeToken = tokens.firstOrNull { Regex("^\\d{6}Z$").matches(it) }
-        val timeDecoded = if (timeToken != null) {
-            "${timeToken.substring(0, 2)}-nji gün, ${timeToken.substring(2, 4)}:${timeToken.substring(4, 6)} UTC"
-        } else "Wagty görkezilmedik"
+        val validWindowToken = tokens.firstOrNull { Regex("^\\d{4}/\\d{4}$").matches(it) }
+        val timeDecoded = when {
+            isTafInput && validWindowToken != null -> {
+                val (from, to) = validWindowToken.split("/")
+                "TAF Valid ${from.take(2)} ${from.drop(2)}:00–${to.take(2)} ${to.drop(2)}:00Z"
+            }
+            timeToken != null -> {
+                "${timeToken.substring(0, 2)}-nji gün, ${timeToken.substring(2, 4)}:${timeToken.substring(4, 6)} UTC"
+            }
+            else -> "Wagty görkezilmedik"
+        }
 
         val windToken = tokens.firstOrNull { Regex("^(\\d{3}|VRB)\\d{2,3}(G\\d{2,3})?(MPS|KT)$").matches(it) }
         val windDecoded = decodeWind(windToken)
@@ -85,6 +95,12 @@ object MetarParser {
             else -> "Standart meteorologik şertler"
         }
 
+        val tafSummaryText = when {
+            !rawTaf.isNullOrBlank() -> decodeTafSummary(rawTaf)
+            isTafInput -> decodeTafSummary(cleaned)
+            else -> "Manual / Live Decoded METAR"
+        }
+
         return MetarData(
             station = station,
             raw = cleaned,
@@ -95,9 +111,42 @@ object MetarParser {
             clouds = cloudsDecoded,
             tempDew = tempDecoded,
             qnh = qnhDecoded,
-            tafSummary = "Manual / Live Decoded METAR",
+            tafSummary = tafSummaryText,
             decodedDescription = categoryNote
         )
+    }
+
+    fun decodeTafSummary(rawTaf: String): String {
+        val cleaned = rawTaf.trim().uppercase().replace(Regex("\\s+"), " ")
+        if (cleaned.isBlank()) return "-"
+        val tokens = cleaned.split(" ")
+
+        val validToken = tokens.firstOrNull { Regex("^\\d{4}/\\d{4}$").matches(it) }
+        val validText = if (validToken != null) {
+            val (from, to) = validToken.split("/")
+            "Valid ${from.take(2)}/${from.drop(2)}Z–${to.take(2)}/${to.drop(2)}Z"
+        } else "TAF"
+
+        val changeGroups = mutableListOf<String>()
+        var i = 0
+        while (i < tokens.size) {
+            val t = tokens[i]
+            if (t == "TEMPO" || t == "BECMG" || t.startsWith("PROB") || Regex("^FM\\d{6}$").matches(t)) {
+                val period = if (i + 1 < tokens.size && Regex("^\\d{4}/\\d{4}$").matches(tokens[i + 1])) {
+                    tokens[i + 1]
+                } else ""
+                changeGroups.add(if (period.isNotEmpty()) "$t ($period)" else t)
+            }
+            i++
+        }
+
+        val wxList = tokens.filter {
+            Regex("^([+-]|VC)?(RA|SN|FG|BR|HZ|TS|SH|DZ|FZ|BLDU|DU|SA|GR|GS)+$").matches(it)
+        }.distinct().map { decodeWeatherToken(it) }
+
+        val changesNote = if (changeGroups.isEmpty()) "No significant change" else changeGroups.joinToString(", ")
+        val wxNote = if (wxList.isEmpty()) "" else " • Wx: ${wxList.joinToString(", ")}"
+        return "TAF [$validText]: $changesNote$wxNote\n$cleaned"
     }
 
     private fun decodeWind(token: String?): String {
@@ -133,6 +182,7 @@ object MetarParser {
             "DU" -> "Tozan (Dust)"
             "BLDU" -> "Tozan tupany (Blowing Dust)"
             "SA" -> "Çäge (Sand)"
+            "SHRA" -> "Güýçli çabga ýagyş (Showers)"
             "TS" -> "Ýyldyrymly tupan (Thunderstorm)"
             "TSRA" -> "Ýyldyrymly ýagyş"
             else -> code
