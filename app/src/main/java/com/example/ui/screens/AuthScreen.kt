@@ -185,6 +185,8 @@ fun signOutFromApp(
 fun AuthScreen(
     currentLanguage: AppLanguage = AppLanguage.TM,
     onSelectLanguage: (AppLanguage) -> Unit = {},
+    initialTraineeName: String = "",
+    onSaveTraineeName: (String) -> Unit = {},
     isFirebaseConfigured: Boolean = true,
     onContinueOffline: (() -> Unit)? = null,
     onAuthSuccess: () -> Unit
@@ -193,6 +195,7 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
+    var traineeNameInput by remember(initialTraineeName) { mutableStateOf(initialTraineeName) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -231,7 +234,7 @@ fun AuthScreen(
                     .fillMaxWidth()
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 LanguageSwitcherRow(
                     currentLanguage = currentLanguage,
@@ -240,7 +243,7 @@ fun AuthScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(66.dp)
                         .background(RadarCyan.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -248,7 +251,7 @@ fun AuthScreen(
                         imageVector = Icons.Default.FlightTakeoff,
                         contentDescription = s.appTitle,
                         tint = RadarCyan,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
@@ -284,11 +287,32 @@ fun AuthScreen(
                         Text(
                             text = s.authInfo,
                             color = RadarTextWhite,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
                         )
                     }
                 }
+
+                OutlinedTextField(
+                    value = traineeNameInput,
+                    onValueChange = { traineeNameInput = it },
+                    singleLine = true,
+                    label = { Text("Dispetçer Adyňyz / Pozywnoý") },
+                    placeholder = { Text("Mysal: Allanur (UTAM TWR)", color = RadarTextGray.copy(alpha = 0.55f), fontSize = 12.sp) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("auth_trainee_name_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = RadarCyan,
+                        unfocusedBorderColor = RadarCyan.copy(alpha = 0.4f),
+                        focusedContainerColor = RadarDarkBg,
+                        unfocusedContainerColor = RadarDarkBg,
+                        focusedLabelColor = RadarCyan,
+                        unfocusedLabelColor = RadarTextGray,
+                        focusedTextColor = RadarTextWhite,
+                        unfocusedTextColor = RadarTextWhite
+                    )
+                )
 
                 if (errorMessage != null) {
                     Text(
@@ -303,6 +327,7 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         errorMessage = null
+                        onSaveTraineeName(traineeNameInput)
                         isLoading = true
                         onGoogleSignInClicked(
                             context = context,
@@ -347,14 +372,17 @@ fun AuthScreen(
 
                 if (!isFirebaseConfigured && onContinueOffline != null) {
                     Text(
-                        text = "Bellik: Bu APK google-services.json bolmazdan ýygnaldy. Google bilen girmek üçin GitHub Secrets-e GOOGLE_SERVICES_JSON we DEBUG_KEYSTORE_BASE64 goşuň ýa-da AI Studio-dan APK ýükläň.",
+                        text = "Bellik: Bu APK google-services.json bolmazdan ýygnaldy. Umumy bulut bazasy üçin AI Studio APK-ny ýa-da GitHub Secrets-de GOOGLE_SERVICES_JSON ulanyň.",
                         color = RadarAmber,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
                         textAlign = TextAlign.Center
                     )
                     OutlinedButton(
-                        onClick = onContinueOffline,
+                        onClick = {
+                            onSaveTraineeName(traineeNameInput)
+                            onContinueOffline()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -363,7 +391,7 @@ fun AuthScreen(
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
-                            text = "Ýerli Režimde Dowam Et (Offline)",
+                            text = "Şu At Bilen Başla (Offline)",
                             color = RadarGreen,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp

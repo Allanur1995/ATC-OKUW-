@@ -65,7 +65,15 @@ test("Unauthenticated users cannot read or write leaderboard or training_logs", 
 
 test("Authenticated owner can create, update, and query leaderboard", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const payload = buildLeaderboardEntry(ALICE_UID);
+
+  // Empty leaderboard query & owner non-existent doc get (ensureUserProfile flow) must succeed
+  await assertSucceeds(
+    aliceDb.collection("leaderboard").where("visibility", "==", "public").get()
+  );
+  await assertSucceeds(aliceDb.collection("leaderboard").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("leaderboard").doc(ALICE_UID).get());
 
   await assertSucceeds(aliceDb.collection("leaderboard").doc(ALICE_UID).set(payload));
 
@@ -134,6 +142,14 @@ test("User training_logs subcollection enforces strict ownership", async () => {
 
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("training_logs").doc("log_1").set(logPayload)
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("training_logs").doc("log_tower").set({
+      ...logPayload,
+      module: "TOWER",
+      title: "UTAM Tower Landing RWY 35L",
+      scoreAwarded: 15,
+    })
   );
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("training_logs").get()

@@ -20,6 +20,7 @@ import kotlin.math.roundToInt
 @Entity(tableName = "phraseology_drill_records")
 data class PhraseologyDrillRecordEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val userId: String = "local-utam-trainee",
     val drillId: String,
     val station: String,
     val phase: String = "",
@@ -46,6 +47,9 @@ interface PhraseologyDrillDao {
     @Query("SELECT * FROM phraseology_drill_records ORDER BY timestamp DESC")
     fun getAllRecords(): Flow<List<PhraseologyDrillRecordEntity>>
 
+    @Query("SELECT * FROM phraseology_drill_records WHERE userId = :userId ORDER BY timestamp DESC")
+    fun getRecordsForUser(userId: String): Flow<List<PhraseologyDrillRecordEntity>>
+
     @Query("SELECT COUNT(*) FROM phraseology_drill_records")
     fun observeTotalCount(): Flow<Int>
 
@@ -71,7 +75,7 @@ interface PhraseologyDrillDao {
     suspend fun clearAll()
 }
 
-@Database(entities = [PhraseologyDrillRecordEntity::class], version = 2, exportSchema = false)
+@Database(entities = [PhraseologyDrillRecordEntity::class], version = 3, exportSchema = false)
 abstract class AtcRoomDatabase : RoomDatabase() {
     abstract fun phraseologyDrillDao(): PhraseologyDrillDao
 

@@ -78,7 +78,7 @@
         },
         "module": {
           "type": "string",
-          "enum": ["QUIZ", "PHRASEOLOGY", "EMERGENCY"],
+          "enum": ["QUIZ", "PHRASEOLOGY", "EMERGENCY", "TOWER", "RADAR"],
           "description": "Training module name."
         },
         "title": {

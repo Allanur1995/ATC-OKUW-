@@ -9,6 +9,7 @@ enum class TowerFlightPhase {
     AIRBORNE_DEPARTED,
     FINAL_APPROACH,
     LANDING_ROLL,
+    HOLD_SHORT_35R,
     VACATED_TAXI_IN,
     PARKED,
     GO_AROUND
@@ -22,7 +23,10 @@ enum class TowerActionType {
     CLEAR_LAND,
     GO_AROUND,
     HANDOFF_RADAR,
-    TAXI_TO_APRON
+    TAXI_TO_APRON,
+    CROSS_35R_R1,
+    CROSS_35R_R2,
+    CROSS_35R_A
 }
 
 data class TowerAircraft(
@@ -36,6 +40,8 @@ data class TowerAircraft(
     val isNordo: Boolean = false,
     val isEmergency: Boolean = false,
     val standOrRoute: String,
+    val assignedTaxiway: String = "A", // "A", "R1", or "R2" matching UTAM chart
+    val assignedStand: Int = 4, // Active Stands 1..9 (Stands 10-11 closed per chart)
     val holdingCleared: Boolean = false,
     val lastReadback: String = ""
 )
@@ -50,7 +56,7 @@ data class TowerTransmissionLog(
 data class TowerSimState(
     val isRunning: Boolean = false,
     val activeRunway: String = "35L",
-    val windText: String = "340° / 11 KT",
+    val windText: String = "350° / 10 KT",
     val qnhText: String = "QNH 1018",
     val vehicleOnRunway: Boolean = false,
     val runwayConflictWarning: String? = null,

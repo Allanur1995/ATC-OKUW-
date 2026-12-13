@@ -14,6 +14,7 @@ private val Context.atcDataStore by preferencesDataStore(name = "atc_pro_prefere
 class TrainingPreferencesRepository(private val context: Context) {
 
     private val languageKey = stringPreferencesKey("app_language")
+    private val customTraineeNameKey = stringPreferencesKey("custom_trainee_name")
 
     private fun trainingSecondsKey(userId: String) = longPreferencesKey("training_seconds_$userId")
     private fun emergencyScoresKey(userId: String) = stringPreferencesKey("emergency_scores_$userId")
@@ -23,9 +24,20 @@ class TrainingPreferencesRepository(private val context: Context) {
         AppLanguage.fromCode(prefs[languageKey])
     }
 
+    val customTraineeName: Flow<String> = context.atcDataStore.data.map { prefs ->
+        prefs[customTraineeNameKey].orEmpty()
+    }
+
     suspend fun setLanguage(language: AppLanguage) {
         context.atcDataStore.edit { prefs ->
             prefs[languageKey] = language.code
+        }
+    }
+
+    suspend fun setCustomTraineeName(name: String) {
+        val trimmed = name.trim().take(75)
+        context.atcDataStore.edit { prefs ->
+            prefs[customTraineeNameKey] = trimmed
         }
     }
 

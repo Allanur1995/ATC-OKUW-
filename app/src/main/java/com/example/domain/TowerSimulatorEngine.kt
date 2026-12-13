@@ -12,7 +12,7 @@ object TowerSimulatorEngine {
 
     private val sampleCallsigns = listOf(
         Triple("TUA408", "B738", "TELMI 35D"),
-        Triple("KZR912", "A21N", "LUNEB 35A"),
+        Triple("KZR912", "A21N", "SADAP 35A"),
         Triple("UZB219", "A320", "ILS RWY 35L"),
         Triple("THY328", "B739", "ARKEK 35D"),
         Triple("AZQ816", "E190", "BASVO 35A"),
@@ -22,7 +22,7 @@ object TowerSimulatorEngine {
     fun initialState(): TowerSimState = TowerSimState(
         isRunning = false,
         activeRunway = "35L",
-        windText = "340° / 11 KT",
+        windText = "350° / 10 KT",
         qnhText = "QNH 1018",
         vehicleOnRunway = false,
         runwayConflictWarning = null,
@@ -40,7 +40,9 @@ object TowerSimulatorEngine {
                 progress = 0.0f,
                 squawk = "4211",
                 standOrRoute = "Stand 2 • TELMI 35D",
-                lastReadback = "Mary Tower, TUA315 Stand 2, request push and taxi."
+                assignedTaxiway = "A",
+                assignedStand = 2,
+                lastReadback = "Mary Tower, TUA315 Stand 2, request push and taxi RWY 35L."
             ),
             TowerAircraft(
                 id = "t2",
@@ -51,7 +53,9 @@ object TowerSimulatorEngine {
                 progress = 0.25f,
                 squawk = "5520",
                 standOrRoute = "ILS RWY 35L (6.5 NM)",
-                lastReadback = "Mary Tower, UZB211 established ILS RWY 35L."
+                assignedTaxiway = "R1",
+                assignedStand = 5,
+                lastReadback = "Mary Tower, UZB211 good morning, final RWY 35L."
             ),
             TowerAircraft(
                 id = "t3",
@@ -61,8 +65,10 @@ object TowerSimulatorEngine {
                 phase = TowerFlightPhase.HOLD_SHORT_35L,
                 progress = 0.0f,
                 squawk = "3144",
-                standOrRoute = "HP A1 • ARKEK 35D",
-                lastReadback = "Holding short RWY 35L at A1, THY324."
+                standOrRoute = "HP TWY A • ARKEK 35D",
+                assignedTaxiway = "A",
+                assignedStand = 9,
+                lastReadback = "Holding short RWY 35L via TWY A, THY324."
             ),
             TowerAircraft(
                 id = "t4",
@@ -74,6 +80,8 @@ object TowerSimulatorEngine {
                 squawk = "7600",
                 isNordo = true,
                 standOrRoute = "NORDO 7600 • 9 NM Final",
+                assignedTaxiway = "R2",
+                assignedStand = 7,
                 lastReadback = "SQ 7600 (NO RADIO) — Use Light Gun!"
             )
         ),
@@ -81,12 +89,12 @@ object TowerSimulatorEngine {
             TowerTransmissionLog(
                 id = "init_1",
                 speaker = "SYS",
-                message = "Mary Tower (122.200 MHz) active. RWY 35L (3,800m) in use. Wind 340°/11kt, QNH 1018."
+                message = "Mary Tower (122.200 MHz) active. RWY 35L (3800m) & 35R (2800m). TWYs A, R1, R2 | East Stands 1–9."
             ),
             TowerTransmissionLog(
                 id = "init_2",
                 speaker = "UZB211",
-                message = "Mary Tower, UZB211, established ILS RWY 35L, 6.5 miles."
+                message = "Mary Tower, UZB211, good morning, final RWY 35L, 6.5 miles."
             ),
             TowerTransmissionLog(
                 id = "init_3",
@@ -127,7 +135,7 @@ object TowerSimulatorEngine {
                             TowerTransmissionLog(
                                 id = "log_${System.nanoTime()}",
                                 speaker = ac.callsign,
-                                message = "${ac.callsign} holding short RWY 35L at A1, ready for departure."
+                                message = "${ac.callsign} crossed 35R, holding short RWY 35L via TWY ${ac.assignedTaxiway}, ready."
                             )
                         )
                         ac.copy(phase = TowerFlightPhase.HOLD_SHORT_35L, progress = 0f, holdingCleared = false)
@@ -176,7 +184,7 @@ object TowerSimulatorEngine {
                                 TowerTransmissionLog(
                                     id = "log_${System.nanoTime()}",
                                     speaker = ac.callsign,
-                                    message = "${ac.callsign} touchdown RWY 35L, decelerating."
+                                    message = "${ac.callsign} on the ground RWY 35L, vacating via TWY ${ac.assignedTaxiway}."
                                 )
                             )
                             ac.copy(phase = TowerFlightPhase.LANDING_ROLL, progress = 0f, holdingCleared = false)
@@ -195,7 +203,6 @@ object TowerSimulatorEngine {
                             )
                             ac.copy(phase = TowerFlightPhase.GO_AROUND, progress = 0f, holdingCleared = false)
                         } else {
-                            // Reached decision height without clearance
                             newLogs.add(
                                 0,
                                 TowerTransmissionLog(
@@ -239,10 +246,15 @@ object TowerSimulatorEngine {
                             TowerTransmissionLog(
                                 id = "log_${System.nanoTime()}",
                                 speaker = ac.callsign,
-                                message = "${ac.callsign} vacated RWY 35L via TWY C, request taxi to apron."
+                                message = "${ac.callsign} vacated RWY 35L via TWY ${ac.assignedTaxiway}, holding short RWY 35R — request cross RWY 35R to Stand ${ac.assignedStand}."
                             )
                         )
-                        ac.copy(phase = TowerFlightPhase.VACATED_TAXI_IN, progress = 0f, holdingCleared = false)
+                        ac.copy(
+                            phase = TowerFlightPhase.HOLD_SHORT_35R,
+                            progress = 0f,
+                            holdingCleared = false,
+                            lastReadback = "Holding short 35R on TWY ${ac.assignedTaxiway}"
+                        )
                     } else {
                         ac.copy(progress = np)
                     }
@@ -250,8 +262,24 @@ object TowerSimulatorEngine {
 
                 TowerFlightPhase.VACATED_TAXI_IN -> {
                     if (ac.holdingCleared) {
-                        val np = ac.progress + 0.20f
-                        if (np >= 1.0f) null else ac.copy(progress = np)
+                        val np = ac.progress + 0.22f
+                        if (np >= 1.0f) {
+                            newCompleted += 1
+                            newScore += 10
+                            pointsToAward += 10
+                            eventTitle = "Crossed 35R & Parked ${ac.callsign} Stand ${ac.assignedStand}"
+                            newLogs.add(
+                                0,
+                                TowerTransmissionLog(
+                                    id = "log_${System.nanoTime()}",
+                                    speaker = ac.callsign,
+                                    message = "${ac.callsign} parked at Stand ${ac.assignedStand} (Marshaller)."
+                                )
+                            )
+                            null
+                        } else {
+                            ac.copy(progress = np)
+                        }
                     } else ac
                 }
 
@@ -264,7 +292,6 @@ object TowerSimulatorEngine {
             }
         }
 
-        // Check active runway conflict warning
         val onRunwayCount = updatedAircraft.count {
             it.phase == TowerFlightPhase.LINE_UP ||
                 it.phase == TowerFlightPhase.TAKEOFF_ROLL ||
@@ -289,14 +316,19 @@ object TowerSimulatorEngine {
                 clearancesCompleted = newCompleted,
                 safetyInfractions = newInfractions,
                 towerScore = newScore,
-                logs = newLogs.take(20)
+                logs = newLogs.take(24)
             ),
             leaderboardPointsToAward = pointsToAward,
             eventTitle = eventTitle
         )
     }
 
-    fun applyAction(state: TowerSimState, aircraftId: String, action: TowerActionType): TowerActionOutcome {
+    fun applyAction(
+        state: TowerSimState,
+        aircraftId: String,
+        action: TowerActionType,
+        requestedStand: Int? = null
+    ): TowerActionOutcome {
         val target = state.aircraft.firstOrNull { it.id == aircraftId }
             ?: return TowerActionOutcome(state)
 
@@ -317,18 +349,25 @@ object TowerSimulatorEngine {
                     isAlert = true
                 )
             )
-            return TowerActionOutcome(state.copy(logs = newLogs.take(20)))
+            return TowerActionOutcome(state.copy(logs = newLogs.take(24)))
         }
 
         val rwyOccupied = isRunwayOccupied(state, excludeAircraftId = target.id)
         val updatedList = state.aircraft.map { ac ->
             if (ac.id != aircraftId) ac else {
+                val chosenStand = (requestedStand ?: ac.assignedStand).coerceIn(1, 9)
                 when (action) {
                     TowerActionType.APPROVE_TAXI -> {
                         if (ac.phase == TowerFlightPhase.AT_APRON) {
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, taxi holding point RWY 35L via TWY A, ${state.qnhText}."))
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Taxi holding point 35L via A, ${state.qnhText}, ${ac.callsign}."))
-                            ac.copy(phase = TowerFlightPhase.TAXI_OUT, progress = 0.05f, lastReadback = "Taxiing to HP A1 RWY 35L")
+                            val twy = if (ac.assignedStand <= 3) "A" else "R1"
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, taxi via apron, cross RWY 35R via TWY $twy, hold short RWY 35L, ${state.qnhText}."))
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Cross RWY 35R via $twy, hold short 35L, ${ac.callsign}."))
+                            ac.copy(
+                                phase = TowerFlightPhase.TAXI_OUT,
+                                assignedTaxiway = twy,
+                                progress = 0.05f,
+                                lastReadback = "Taxi via $twy (Cross 35R -> HP 35L)"
+                            )
                         } else ac
                     }
 
@@ -341,7 +380,7 @@ object TowerSimulatorEngine {
                                 newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn, isAlert = true))
                                 ac
                             } else {
-                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, behind landing traffic / runway clear, line up and wait RWY 35L."))
+                                newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, line up and wait RWY 35L."))
                                 newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Line up and wait RWY 35L, ${ac.callsign}."))
                                 ac.copy(phase = TowerFlightPhase.LINE_UP, progress = 0f, lastReadback = "Lined up RWY 35L, waiting")
                             }
@@ -370,7 +409,7 @@ object TowerSimulatorEngine {
                                 conflictWarn = "CAUTION: Landing clearance given while RWY 35L still occupied! Clear runway or Go-Around!"
                                 newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "SYS", conflictWarn, isAlert = true))
                             }
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, wind ${state.windText}, RWY 35L cleared to land."))
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, Mary Tower, surface wind ${state.windText}, cleared to land RWY 35L."))
                             newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Cleared to land RWY 35L, ${ac.callsign}."))
                             ac.copy(holdingCleared = true, lastReadback = "Cleared to land RWY 35L")
                         } else ac
@@ -383,9 +422,9 @@ object TowerSimulatorEngine {
                                 pointsAward += 10
                                 eventTitle = "Conflict Avoided: Go-Around ${ac.callsign}"
                             }
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, go around! Climb straight ahead 4,000 ft, contact Radar 124.000."))
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Going around, climbing 4,000 ft, ${ac.callsign}."))
-                            ac.copy(phase = TowerFlightPhase.GO_AROUND, progress = 0.05f, holdingCleared = false, lastReadback = "Going around 4,000 ft")
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, go around! Climb straight ahead 2700 ft, contact Radar 124.000."))
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Going around, climbing 2700 ft, ${ac.callsign}."))
+                            ac.copy(phase = TowerFlightPhase.GO_AROUND, progress = 0.05f, holdingCleared = false, lastReadback = "Going around")
                         } else ac
                     }
 
@@ -397,11 +436,27 @@ object TowerSimulatorEngine {
                         } else ac
                     }
 
-                    TowerActionType.TAXI_TO_APRON -> {
-                        if (ac.phase == TowerFlightPhase.VACATED_TAXI_IN) {
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, taxi to Apron Stand 4 via TWY C."))
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Taxiing to Stand 4 via C, ${ac.callsign}."))
-                            ac.copy(holdingCleared = true, progress = 0.1f, lastReadback = "Taxiing to Stand 4")
+                    TowerActionType.TAXI_TO_APRON,
+                    TowerActionType.CROSS_35R_R1,
+                    TowerActionType.CROSS_35R_R2,
+                    TowerActionType.CROSS_35R_A -> {
+                        if (ac.phase == TowerFlightPhase.HOLD_SHORT_35R || ac.phase == TowerFlightPhase.VACATED_TAXI_IN) {
+                            val chosenTwy = when (action) {
+                                TowerActionType.CROSS_35R_R1 -> "R1"
+                                TowerActionType.CROSS_35R_R2 -> "R2"
+                                TowerActionType.CROSS_35R_A -> "A"
+                                else -> ac.assignedTaxiway
+                            }
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "${ac.callsign}, cross RWY 35R via TWY $chosenTwy, taxi to apron follow marshaller instructions Stand $chosenStand."))
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}_rb", ac.callsign, "Cross 35R via $chosenTwy, Stand $chosenStand, ${ac.callsign}."))
+                            ac.copy(
+                                phase = TowerFlightPhase.VACATED_TAXI_IN,
+                                assignedTaxiway = chosenTwy,
+                                assignedStand = chosenStand,
+                                holdingCleared = true,
+                                progress = 0.08f,
+                                lastReadback = "Cross 35R via $chosenTwy -> Stand $chosenStand"
+                            )
                         } else ac
                     }
 
@@ -421,7 +476,7 @@ object TowerSimulatorEngine {
                 towerScore = (state.towerScore + scoreDelta).coerceAtLeast(0),
                 safetyInfractions = state.safetyInfractions + infractionsDelta,
                 runwayConflictWarning = conflictWarn ?: state.runwayConflictWarning,
-                logs = newLogs.take(20)
+                logs = newLogs.take(24)
             ),
             leaderboardPointsToAward = pointsAward,
             eventTitle = eventTitle
@@ -456,12 +511,12 @@ object TowerSimulatorEngine {
                     }
 
                     "flashing_green" -> {
-                        if (ac.phase == TowerFlightPhase.AT_APRON || ac.phase == TowerFlightPhase.VACATED_TAXI_IN) {
-                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "LIGHT GUN FLASHING GREEN → ${ac.callsign}: Cleared to taxi."))
+                        if (ac.phase == TowerFlightPhase.AT_APRON || ac.phase == TowerFlightPhase.HOLD_SHORT_35R || ac.phase == TowerFlightPhase.VACATED_TAXI_IN) {
+                            newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "LIGHT GUN FLASHING GREEN → ${ac.callsign}: Cleared to taxi / cross 35R."))
                             if (ac.phase == TowerFlightPhase.AT_APRON) {
                                 ac.copy(phase = TowerFlightPhase.TAXI_OUT, progress = 0.05f, lastReadback = "Light Gun: Taxiing")
                             } else {
-                                ac.copy(holdingCleared = true, progress = 0.1f, lastReadback = "Light Gun: Taxi to Apron")
+                                ac.copy(phase = TowerFlightPhase.VACATED_TAXI_IN, holdingCleared = true, progress = 0.1f, lastReadback = "Light Gun: Taxi to Stand ${ac.assignedStand}")
                             }
                         } else {
                             newLogs.add(0, TowerTransmissionLog("log_${System.nanoTime()}", "TWR", "LIGHT GUN FLASHING GREEN → ${ac.callsign}: Return for landing."))
@@ -501,7 +556,7 @@ object TowerSimulatorEngine {
             newState = state.copy(
                 aircraft = updated,
                 towerScore = state.towerScore + scoreDelta,
-                logs = newLogs.take(20)
+                logs = newLogs.take(24)
             ),
             leaderboardPointsToAward = pointsAward,
             eventTitle = eventTitle
@@ -518,6 +573,12 @@ object TowerSimulatorEngine {
         val newId = "t_${System.currentTimeMillis()}"
         val suffix = ((System.currentTimeMillis() % 89) + 10).toInt()
         val callsign = "${csBase.take(3)}$suffix"
+        val stand = ((state.aircraft.size + state.clearancesCompleted) % 9) + 1
+        val twy = when {
+            stand <= 3 -> "A"
+            stand <= 6 -> "R1"
+            else -> "R2"
+        }
 
         val newAc = if (isDep) {
             TowerAircraft(
@@ -528,8 +589,10 @@ object TowerSimulatorEngine {
                 phase = TowerFlightPhase.AT_APRON,
                 progress = 0f,
                 squawk = "4${suffix}1",
-                standOrRoute = "Stand 3 • $proc",
-                lastReadback = "Mary Tower, $callsign Stand 3, request taxi."
+                standOrRoute = "Stand $stand • $proc",
+                assignedTaxiway = twy,
+                assignedStand = stand,
+                lastReadback = "Mary Tower, $callsign Stand $stand, request taxi."
             )
         } else {
             TowerAircraft(
@@ -542,7 +605,9 @@ object TowerSimulatorEngine {
                 squawk = if (makeNordo) "7600" else "5${suffix}0",
                 isNordo = makeNordo,
                 standOrRoute = if (makeNordo) "NORDO 7600 • 9 NM Final" else "$proc (9 NM Final)",
-                lastReadback = if (makeNordo) "SQ 7600 (NO RADIO) — Use Light Gun!" else "Mary Tower, $callsign established ILS 35L."
+                assignedTaxiway = twy,
+                assignedStand = stand,
+                lastReadback = if (makeNordo) "SQ 7600 (NO RADIO) — Use Light Gun!" else "Mary Tower, $callsign final RWY 35L."
             )
         }
 
@@ -556,7 +621,7 @@ object TowerSimulatorEngine {
         return state.copy(
             aircraft = state.aircraft + newAc,
             selectedAircraftId = state.selectedAircraftId ?: newAc.id,
-            logs = (listOf(log) + state.logs).take(20)
+            logs = (listOf(log) + state.logs).take(24)
         )
     }
 }

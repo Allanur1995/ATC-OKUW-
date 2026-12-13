@@ -216,3 +216,31 @@ data class EmergencyEvaluationResult(
     val modelSolution: String
 )
 
+data class AiEmergencyTurn(
+    val id: String,
+    val speaker: String, // "PILOT" or "CONTROLLER"
+    val transmission: String,
+    val coachingFeedback: String? = null,
+    val turnScore: Int? = null,
+    val idealExample: String? = null
+)
+
+data class AiEmergencySimState(
+    val isActive: Boolean = false,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val scenarioTitle: String = "",
+    val severity: String = "MAYDAY",
+    val callsign: String = "",
+    val aircraftType: String = "",
+    val squawk: String = "7700",
+    val altitudeText: String = "",
+    val fuelAndPob: String = "",
+    val flightPhase: String = "STANDBY",
+    val latestScore: Int = 0,
+    val isResolved: Boolean = false,
+    val controllerRole: String = "Mary Radar (124.000 MHz)",
+    val transcript: List<AiEmergencyTurn> = emptyList(),
+    val suggestedQuickPhrases: List<String> = emptyList(),
+    val idealNextTransmission: String = ""
+)

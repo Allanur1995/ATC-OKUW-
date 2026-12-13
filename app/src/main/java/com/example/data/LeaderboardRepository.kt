@@ -124,16 +124,22 @@ class LeaderboardRepository(
         )
     }
 
-    suspend fun ensureUserProfile(userId: String, defaultDisplayName: String): Result<Unit> {
+    suspend fun ensureUserProfile(
+        userId: String,
+        defaultDisplayName: String,
+        forceUpdateName: Boolean = false
+    ): Result<Unit> {
         val firestore = db ?: return Result.success(Unit)
         val docPath = "leaderboard/$userId"
+        var currentOp = OperationType.GET
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
             val docRef = firestore.collection("leaderboard").document(userId)
             val snap = docRef.get().await()
+            val safeName = sanitizeDisplayName(defaultDisplayName)
             if (!snap.exists()) {
-                val safeName = sanitizeDisplayName(defaultDisplayName)
+                currentOp = OperationType.CREATE
                 val payload = mapOf(
                     "userId" to uid,
                     "displayName" to safeName,
@@ -148,12 +154,20 @@ class LeaderboardRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+            } else if (forceUpdateName && defaultDisplayName.isNotBlank() && snap.getString("displayName") != safeName) {
+                currentOp = OperationType.UPDATE
+                docRef.update(
+                    mapOf(
+                        "displayName" to safeName,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
+            handleFirestoreError(e, currentOp, docPath)
             Result.failure(e)
         }
     }
@@ -169,7 +183,7 @@ class LeaderboardRepository(
     ): Result<Unit> {
         val firestore = db ?: return Result.success(Unit)
         val clampedPoints = scoreAwarded.coerceIn(0, 500)
-        val safeModule = if (module in listOf("QUIZ", "PHRASEOLOGY", "EMERGENCY")) module else "QUIZ"
+        val safeModule = if (module in listOf("QUIZ", "PHRASEOLOGY", "EMERGENCY", "TOWER", "RADAR")) module else "QUIZ"
         val safeTitle = title.trim().take(150).ifEmpty { "UTAM Drill" }
         val safeProtocol = protocol.trim().take(30).ifEmpty { "ICAO" }
         val logPath = "users/$userId/training_logs"

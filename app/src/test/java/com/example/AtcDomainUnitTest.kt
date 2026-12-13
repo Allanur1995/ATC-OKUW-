@@ -318,4 +318,39 @@ class AtcDomainUnitTest {
         )
         assertTrue(r7.isCompliant)
     }
+
+    @Test
+    fun towerSimulatorSupportsR1R2TaxiwaysAndCross35RToStand() {
+        val init = com.example.domain.TowerSimulatorEngine.initialState()
+        val u211 = init.aircraft.first { it.callsign == "UZB211" }
+        assertEquals("R1", u211.assignedTaxiway)
+        assertEquals(5, u211.assignedStand)
+
+        // Simulate landed UZB211 holding short of RWY 35R on TWY R1
+        val holdShort35R = u211.copy(phase = com.example.model.TowerFlightPhase.HOLD_SHORT_35R, progress = 0f)
+        val simState = init.copy(aircraft = init.aircraft.map { if (it.id == u211.id) holdShort35R else it })
+
+        // Issue CROSS_35R_R2 via Stand 8
+        val crossed = com.example.domain.TowerSimulatorEngine.applyAction(
+            state = simState,
+            aircraftId = u211.id,
+            action = com.example.model.TowerActionType.CROSS_35R_R2,
+            requestedStand = 8
+        )
+        val updated = crossed.newState.aircraft.first { it.id == u211.id }
+        assertEquals(com.example.model.TowerFlightPhase.VACATED_TAXI_IN, updated.phase)
+        assertEquals("R2", updated.assignedTaxiway)
+        assertEquals(8, updated.assignedStand)
+        assertTrue(updated.holdingCleared)
+
+        // Voice parser recognizes R1 & R2 cross 35R
+        val voiceR1 = com.example.domain.AtcVoiceCommandParser.parseTowerCommand(
+            rawCommand = "UZB211 cross runway 35R via R1 taxi to stand 5",
+            aircraftList = simState.aircraft,
+            selectedId = u211.id
+        )
+        assertNotNull(voiceR1)
+        assertEquals(com.example.model.TowerActionType.CROSS_35R_R1, voiceR1!!.action)
+        assertTrue(voiceR1.summary.contains("Stand 5"))
+    }
 }

@@ -2,8 +2,10 @@ package com.example.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AiInteractiveStepResult
 import com.example.ai.AiStreamState
 import com.example.ai.GeminiAtcHelper
+import com.example.ai.GeminiInteractiveEmergencyEngine
 import com.example.data.AtcRoomDatabase
 import com.example.data.LeaderboardEntry
 import com.example.data.LeaderboardRepository
@@ -51,7 +53,8 @@ class AtcViewModel(
     private val prefsRepository: TrainingPreferencesRepository,
     private val roomDatabase: AtcRoomDatabase? = null,
     val currentUserId: String,
-    initialDisplayName: String
+    initialDisplayName: String,
+    customNameOverride: Boolean = false
 ) : ViewModel() {
 
     val language: StateFlow<AppLanguage> = prefsRepository.selectedLanguage
@@ -67,7 +70,7 @@ class AtcViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyMap())
 
     val roomPhraseologyStats: StateFlow<PhraseologyRoomStats> = roomDatabase?.phraseologyDrillDao()
-        ?.getAllRecords()
+        ?.getRecordsForUser(currentUserId)
         ?.map { AtcRoomDatabase.calculateStats(it) }
         ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), PhraseologyRoomStats())
         ?: MutableStateFlow(PhraseologyRoomStats()).asStateFlow()
@@ -175,6 +178,10 @@ class AtcViewModel(
     private val _emergencyAiState = MutableStateFlow<AiStreamState>(AiStreamState.Idle)
     val emergencyAiState: StateFlow<AiStreamState> = _emergencyAiState.asStateFlow()
 
+    // Interactive Multi-Turn AI Emergency Simulator state
+    private val _aiEmergencySimState = MutableStateFlow(AiEmergencySimState())
+    val aiEmergencySimState: StateFlow<AiEmergencySimState> = _aiEmergencySimState.asStateFlow()
+
     // Electronic Flight Progress Strips
     private val _flightStrips = MutableStateFlow<List<FlightStrip>>(UtamTrainingRepository.initialFlightStrips())
     val flightStrips: StateFlow<List<FlightStrip>> = _flightStrips.asStateFlow()
@@ -185,8 +192,10 @@ class AtcViewModel(
 
     private var emergencyJob: Job? = null
     private var emergencyStrategyJob: Job? = null
+    private var aiEmergencySimJob: Job? = null
     private var phraseologyAiJob: Job? = null
     private var towerJob: Job? = null
+    private var aiSimAwardedCurrentSession = false
 
     private val scoredQuizIds = mutableSetOf<Int>()
     private val scoredPhraseologyIds = mutableSetOf<Int>()
@@ -194,7 +203,11 @@ class AtcViewModel(
 
     init {
         viewModelScope.launch {
-            leaderboardRepository.ensureUserProfile(currentUserId, _displayName.value)
+            leaderboardRepository.ensureUserProfile(
+                userId = currentUserId,
+                defaultDisplayName = _displayName.value,
+                forceUpdateName = customNameOverride
+            )
         }
         // Track active training time while the user session is active
         viewModelScope.launch {
@@ -409,6 +422,7 @@ class AtcViewModel(
             viewModelScope.launch {
                 roomDatabase.phraseologyDrillDao().insertRecord(
                     PhraseologyDrillRecordEntity(
+                        userId = currentUserId,
                         drillId = drill.id.toString(),
                         station = drill.station,
                         phase = drill.phase,
@@ -515,6 +529,151 @@ class AtcViewModel(
                 _emergencyAiState.value = state
             }
         }
+    }
+
+    // Interactive Multi-Turn AI Emergency Simulator
+    fun startAiEmergencySimulator(topic: String, controllerRole: String) {
+        aiEmergencySimJob?.cancel()
+        aiSimAwardedCurrentSession = false
+        _aiEmergencySimState.value = AiEmergencySimState(
+            isActive = true,
+            isLoading = true,
+            scenarioTitle = topic,
+            controllerRole = controllerRole
+        )
+        aiEmergencySimJob = viewModelScope.launch {
+            GeminiInteractiveEmergencyEngine.startScenario(topic, controllerRole).collect { res ->
+                when (res) {
+                    is AiInteractiveStepResult.Loading -> {
+                        _aiEmergencySimState.value = _aiEmergencySimState.value.copy(
+                            isLoading = true,
+                            errorMessage = null
+                        )
+                    }
+                    is AiInteractiveStepResult.Error -> {
+                        _aiEmergencySimState.value = _aiEmergencySimState.value.copy(
+                            isLoading = false,
+                            errorMessage = res.message
+                        )
+                    }
+                    is AiInteractiveStepResult.Success -> {
+                        val openingTurn = AiEmergencyTurn(
+                            id = "turn_${System.nanoTime()}",
+                            speaker = "PILOT",
+                            transmission = res.pilotTransmission,
+                            coachingFeedback = res.coachingFeedback,
+                            turnScore = null,
+                            idealExample = res.idealNextTransmission
+                        )
+                        _aiEmergencySimState.value = AiEmergencySimState(
+                            isActive = true,
+                            isLoading = false,
+                            errorMessage = null,
+                            scenarioTitle = res.scenarioTitle,
+                            severity = res.severity,
+                            callsign = res.callsign,
+                            aircraftType = res.aircraftType,
+                            squawk = res.squawk,
+                            altitudeText = res.altitudeText,
+                            fuelAndPob = res.fuelAndPob,
+                            flightPhase = res.flightPhase,
+                            latestScore = 0,
+                            isResolved = res.isResolved,
+                            controllerRole = controllerRole,
+                            transcript = listOf(openingTurn),
+                            suggestedQuickPhrases = res.suggestedQuickPhrases,
+                            idealNextTransmission = res.idealNextTransmission
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun submitAiEmergencyTransmission(controllerText: String) {
+        val trimmed = controllerText.trim()
+        val current = _aiEmergencySimState.value
+        if (trimmed.isEmpty() || !current.isActive || current.isLoading) return
+
+        aiEmergencySimJob?.cancel()
+        val controllerTurn = AiEmergencyTurn(
+            id = "ctrl_${System.nanoTime()}",
+            speaker = "CONTROLLER",
+            transmission = trimmed
+        )
+        val stateWithController = current.copy(
+            isLoading = true,
+            errorMessage = null,
+            transcript = current.transcript + controllerTurn
+        )
+        _aiEmergencySimState.value = stateWithController
+
+        aiEmergencySimJob = viewModelScope.launch {
+            GeminiInteractiveEmergencyEngine.submitControllerTransmission(
+                state = stateWithController,
+                controllerTransmission = trimmed
+            ).collect { res ->
+                when (res) {
+                    is AiInteractiveStepResult.Loading -> {
+                        _aiEmergencySimState.value = _aiEmergencySimState.value.copy(
+                            isLoading = true,
+                            errorMessage = null
+                        )
+                    }
+                    is AiInteractiveStepResult.Error -> {
+                        _aiEmergencySimState.value = _aiEmergencySimState.value.copy(
+                            isLoading = false,
+                            errorMessage = res.message
+                        )
+                    }
+                    is AiInteractiveStepResult.Success -> {
+                        val pilotTurn = AiEmergencyTurn(
+                            id = "pilot_${System.nanoTime()}",
+                            speaker = "PILOT",
+                            transmission = res.pilotTransmission,
+                            coachingFeedback = res.coachingFeedback,
+                            turnScore = res.turnScore,
+                            idealExample = res.idealNextTransmission
+                        )
+                        val updatedTranscript = stateWithController.transcript + pilotTurn
+                        _aiEmergencySimState.value = stateWithController.copy(
+                            isLoading = false,
+                            errorMessage = null,
+                            scenarioTitle = res.scenarioTitle,
+                            severity = res.severity,
+                            callsign = res.callsign,
+                            aircraftType = res.aircraftType,
+                            squawk = res.squawk,
+                            altitudeText = res.altitudeText,
+                            fuelAndPob = res.fuelAndPob,
+                            flightPhase = res.flightPhase,
+                            latestScore = res.turnScore,
+                            isResolved = res.isResolved,
+                            transcript = updatedTranscript,
+                            suggestedQuickPhrases = res.suggestedQuickPhrases,
+                            idealNextTransmission = res.idealNextTransmission
+                        )
+                        if (res.isResolved && !aiSimAwardedCurrentSession) {
+                            aiSimAwardedCurrentSession = true
+                            prefsRepository.recordEmergencyScore(currentUserId, res.turnScore)
+                            awardPoints(
+                                module = "EMERGENCY",
+                                title = "AI Live: ${res.scenarioTitle}",
+                                points = 25,
+                                passed = res.turnScore >= 70,
+                                protocol = "${res.severity} AI"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun resetAiEmergencySimulator() {
+        aiEmergencySimJob?.cancel()
+        aiSimAwardedCurrentSession = false
+        _aiEmergencySimState.value = AiEmergencySimState()
     }
 
     // Electronic Flight Strips

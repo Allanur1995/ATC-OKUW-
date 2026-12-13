@@ -10,11 +10,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -30,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.ai.AiStreamState
 import com.example.i18n.LocalAppStrings
+import com.example.model.AiEmergencySimState
 import com.example.model.EmergencyEvaluationResult
 import com.example.model.EmergencySimScenario
 import com.example.ui.theme.*
@@ -41,11 +46,15 @@ fun EmergencyScreen(
     evalResult: EmergencyEvaluationResult?,
     strategyAiState: AiStreamState,
     generatorAiState: AiStreamState,
+    aiSimState: AiEmergencySimState,
     pointsMessage: String?,
     onNextRandomScenario: () -> Unit,
     onEvaluateStrategy: (String) -> Unit,
     onRequestAiEvaluation: (String) -> Unit,
     onGenerateTopicScenario: (String) -> Unit,
+    onStartAiSim: (String, String) -> Unit,
+    onSubmitAiSimTurn: (String) -> Unit,
+    onResetAiSim: () -> Unit,
     onClearResult: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -60,7 +69,7 @@ fun EmergencyScreen(
     }
 
     val s = LocalAppStrings.current
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Interactive Sim, 1 = Free AI Generator
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Live AI Crisis Sim, 1 = Standart Barlag, 2 = AI Generator
     var showQuickRef by remember { mutableStateOf(false) }
 
     Column(
@@ -68,14 +77,14 @@ fun EmergencyScreen(
             .fillMaxSize()
             .background(AtcBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier.minimumInteractiveComponentSize().testTag("back_button")
@@ -91,12 +100,14 @@ fun EmergencyScreen(
                     Text(
                         text = s.emergencyTitle,
                         style = MaterialTheme.typography.titleLarge,
-                        color = RadarRed
+                        color = RadarRed,
+                        maxLines = 1
                     )
                     Text(
                         text = s.emergencySubtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = RadarTextGray
+                        color = RadarTextGray,
+                        maxLines = 1
                     )
                 }
             }
@@ -117,31 +128,48 @@ fun EmergencyScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Tab switcher
+        // 3-Mode Tab switcher
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             EmergencyTabButton(
-                title = s.emergencyTabInteractive,
+                title = "AI Interaktiw",
                 selected = activeTab == 0,
-                modifier = Modifier.weight(1f).testTag("tab_interactive_emergency"),
+                modifier = Modifier.weight(1.1f).testTag("tab_ai_live_emergency"),
                 onClick = { activeTab = 0 }
             )
             EmergencyTabButton(
-                title = s.emergencyTabGenerator,
+                title = "Standart Barlag",
                 selected = activeTab == 1,
-                modifier = Modifier.weight(1f).testTag("tab_ai_generator"),
+                modifier = Modifier.weight(1f).testTag("tab_interactive_emergency"),
                 onClick = { activeTab = 1 }
+            )
+            EmergencyTabButton(
+                title = "AI Generator",
+                selected = activeTab == 2,
+                modifier = Modifier.weight(0.95f).testTag("tab_ai_generator"),
+                onClick = { activeTab = 2 }
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        if (activeTab == 0) {
-            InteractiveEmergencySimTab(
+        when (activeTab) {
+            0 -> LiveAiInteractiveEmergencyTab(
+                state = aiSimState,
+                pointsMessage = pointsMessage,
+                voiceController = voiceController,
+                isSpeaking = isSpeaking,
+                isListening = isListening,
+                voiceError = voiceError,
+                onStartSim = onStartAiSim,
+                onSubmitTransmission = onSubmitAiSimTurn,
+                onResetSim = onResetAiSim
+            )
+            1 -> InteractiveEmergencySimTab(
                 scenario = currentScenario,
                 evalResult = evalResult,
                 strategyAiState = strategyAiState,
@@ -155,8 +183,7 @@ fun EmergencyScreen(
                 onRequestAiEvaluation = onRequestAiEvaluation,
                 onClear = onClearResult
             )
-        } else {
-            AiEmergencyGeneratorTab(
+            else -> AiEmergencyGeneratorTab(
                 aiState = generatorAiState,
                 onGenerateScenario = onGenerateTopicScenario
             )
@@ -169,6 +196,484 @@ fun EmergencyScreen(
 }
 
 @Composable
+private fun LiveAiInteractiveEmergencyTab(
+    state: AiEmergencySimState,
+    pointsMessage: String?,
+    voiceController: AtcVoiceController,
+    isSpeaking: Boolean,
+    isListening: Boolean,
+    voiceError: String?,
+    onStartSim: (String, String) -> Unit,
+    onSubmitTransmission: (String) -> Unit,
+    onResetSim: () -> Unit
+) {
+    val context = LocalContext.current
+    var selectedRole by remember { mutableStateOf("Mary Radar (124.000 MHz)") }
+    var selectedTopic by remember { mutableStateOf("Engine Fire After Takeoff RWY 35L") }
+    var controllerInput by remember { mutableStateOf("") }
+    var permissionNote by remember { mutableStateOf<String?>(null) }
+
+    val roles = listOf(
+        "Mary Radar (124.000 MHz)",
+        "Mary Tower (122.200 MHz)",
+        "Flight Dispatcher (UTAM OPS)"
+    )
+    val topics = listOf(
+        "Engine Fire After Takeoff RWY 35L",
+        "Dual Hydraulic Failure Inbound UTAM",
+        "Cabin Depressurization FL340 -> FL100",
+        "Minimum Fuel Diversion UTAA -> UTAM",
+        "Nose Gear Unsafe Indication ILS 35L",
+        "Bird Strike & Smoke in Cockpit",
+        "Unlawful Interference (Squawk 7500)"
+    )
+
+    val startVoice: () -> Unit = {
+        permissionNote = null
+        voiceController.startListening(
+            onPartialResult = { controllerInput = it },
+            onFinalResult = { controllerInput = it }
+        )
+    }
+
+    val micLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoice()
+        else permissionNote = "Mikrofon rugsady berilmedi — tekst arkaly ýazyp bilersiňiz."
+    }
+
+    // Auto-speak newest pilot radio call once when received
+    val latestPilotTurn = state.transcript.lastOrNull { it.speaker == "PILOT" }
+    LaunchedEffect(latestPilotTurn?.id) {
+        if (latestPilotTurn != null && latestPilotTurn.transmission.isNotBlank()) {
+            voiceController.speak(latestPilotTurn.transmission)
+        }
+    }
+
+    if (!state.isActive) {
+        // Setup Lobby
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = AtcSurface),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, RadarRed.copy(alpha = 0.55f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = RadarAmber)
+                        Text(
+                            text = "Janly AI Pilot ↔ Dispetçer Krizis Simulýatory",
+                            color = RadarTextWhite,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                    Text(
+                        text = "AI bort ekipažy UTAM zolagynda real wagtda MAYDAY/PAN-PAN berýär. Siz sesli ýa-da tekst arkaly ICAO Doc 4444 frazeologiýasy bilen dolandyryp, +25 reýting balyny gazanyň!",
+                        color = RadarTextGray,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
+            Text("POZISIÝAŇYZY SAÝLAŇ:", color = RadarCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                roles.forEach { role ->
+                    val sel = selectedRole == role
+                    FilterChip(
+                        selected = sel,
+                        onClick = { selectedRole = role },
+                        label = { Text(role, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = RadarCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = RadarCyan
+                        ),
+                        modifier = Modifier.testTag("ai_role_${role.take(8)}")
+                    )
+                }
+            }
+
+            Text("AWARIÝA SSENARIÝASYNY SAÝLAŇ:", color = RadarAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            topics.forEach { topic ->
+                val isSel = selectedTopic == topic
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedTopic = topic }
+                        .testTag("ai_live_topic_${topic.take(10)}"),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSel) RadarRed.copy(alpha = 0.16f) else AtcSurface
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (isSel) RadarRed else RadarCyan.copy(alpha = 0.2f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(topic, color = RadarTextWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (isSel) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = RadarRed, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = { onStartSim(selectedTopic, selectedRole) },
+                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("start_live_ai_emergency_btn"),
+                colors = ButtonDefaults.buttonColors(containerColor = RadarRed),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Podcasts, contentDescription = null, tint = Color.White)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("KRIZIS SIMULÝASIÝANY BAŞLAT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    } else {
+        // Active Multi-Turn Radio Exchange
+        val listState = rememberLazyListState()
+        LaunchedEffect(state.transcript.size, state.isLoading) {
+            if (state.transcript.isNotEmpty()) {
+                listState.animateScrollToItem(state.transcript.lastIndex)
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Live Flight Telemetry Header Strip
+            val badgeCol = if (state.severity == "MAYDAY") RadarRed else RadarAmber
+            Card(
+                colors = CardDefaults.cardColors(containerColor = AtcSurface),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.2.dp, if (state.isResolved) RadarGreen else badgeCol.copy(alpha = 0.7f)),
+                modifier = Modifier.fillMaxWidth().testTag("ai_live_telemetry_card")
+            ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                            Surface(color = (if (state.isResolved) RadarGreen else badgeCol).copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
+                                Text(
+                                    text = if (state.isResolved) "✓ RESOLVED" else state.severity,
+                                    color = if (state.isResolved) RadarGreen else badgeCol,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = "${state.callsign.ifBlank { "..." }} (${state.aircraftType.ifBlank { "ACFT" }})",
+                                color = RadarCyan,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (state.latestScore > 0) {
+                                Surface(color = RadarGreen.copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
+                                    Text(
+                                        text = "${state.latestScore}%",
+                                        color = if (state.latestScore >= 70) RadarGreen else RadarAmber,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    voiceController.stopSpeaking()
+                                    onResetSim()
+                                },
+                                modifier = Modifier.size(28.dp).testTag("reset_live_ai_sim_btn")
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "End Sim", tint = RadarTextGray, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("SQ ${state.squawk}", color = RadarAmber, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        if (state.altitudeText.isNotBlank()) {
+                            Text(state.altitudeText, color = RadarTextWhite, fontSize = 10.5.sp)
+                        }
+                        if (state.fuelAndPob.isNotBlank()) {
+                            Text(state.fuelAndPob, color = RadarTextGray, fontSize = 10.5.sp)
+                        }
+                        Text(state.flightPhase, color = RadarCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            if (!pointsMessage.isNullOrBlank()) {
+                Surface(
+                    color = RadarGreen.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "★ $pointsMessage",
+                        color = RadarGreen,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            // Radio Transcript List
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("ai_emergency_transcript"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(state.transcript, key = { it.id }) { turn ->
+                    val isPilot = turn.speaker == "PILOT"
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isPilot) AtcSurface else RadarCyan.copy(alpha = 0.12f)
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isPilot) RadarAmber.copy(alpha = 0.45f) else RadarCyan.copy(alpha = 0.55f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isPilot) "✈ PILOT (${state.callsign})" else "🎧 ${state.controllerRole}",
+                                    color = if (isPilot) RadarAmber else RadarCyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (turn.turnScore != null) {
+                                        Text(
+                                            text = "Baha: ${turn.turnScore}%",
+                                            color = if (turn.turnScore >= 70) RadarGreen else RadarRed,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (isPilot) {
+                                        IconButton(
+                                            onClick = {
+                                                if (isSpeaking) voiceController.stopSpeaking()
+                                                else voiceController.speak(turn.transmission)
+                                            },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                                contentDescription = "Listen Pilot",
+                                                tint = RadarAmber,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "\"${turn.transmission}\"",
+                                color = RadarTextWhite,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
+                            if (!turn.coachingFeedback.isNullOrBlank()) {
+                                Surface(color = RadarDarkBg, shape = RoundedCornerShape(8.dp)) {
+                                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "ICAO Ekspert Bellik:",
+                                            color = RadarCyan,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = turn.coachingFeedback,
+                                            color = RadarTextGray,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp
+                                        )
+                                        if (!turn.idealExample.isNullOrBlank()) {
+                                            Text(
+                                                text = "Nusga: ${turn.idealExample}",
+                                                color = RadarGreen,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (state.isLoading) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(color = RadarCyan, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Pilot jogaby we ICAO seljerişi taýýarlanýar...", color = RadarTextGray, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                if (!state.errorMessage.isNullOrBlank()) {
+                    item {
+                        Surface(
+                            color = RadarRed.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, RadarRed)
+                        ) {
+                            Text(
+                                text = "⚠ ${state.errorMessage}",
+                                color = RadarRed,
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth().padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.suggestedQuickPhrases.isNotEmpty() && !state.isResolved) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.suggestedQuickPhrases.forEach { phrase ->
+                        AssistChip(
+                            onClick = {
+                                controllerInput = if (controllerInput.isBlank()) phrase else "${controllerInput.trimEnd()}, $phrase"
+                            },
+                            label = { Text(phrase, fontSize = 10.5.sp, color = RadarCyan) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = RadarCardElevated),
+                            border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.35f))
+                        )
+                    }
+                }
+            }
+
+            if (permissionNote != null || voiceError != null) {
+                Text(
+                    text = permissionNote ?: voiceError.orEmpty(),
+                    color = RadarAmber,
+                    fontSize = 10.5.sp
+                )
+            }
+
+            if (state.isResolved) {
+                Button(
+                    onClick = {
+                        voiceController.stopSpeaking()
+                        onResetSim()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RadarGreen),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.Black)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Krizis Tamamlandy! Täze Ssenariýa Başlat", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (isListening) voiceController.stopListening()
+                            else {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) startVoice() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        modifier = Modifier
+                            .size(46.dp)
+                            .background(
+                                color = (if (isListening) RadarRed else RadarGreen).copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .testTag("ai_live_ptt_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                            contentDescription = "Voice PTT",
+                            tint = if (isListening) RadarRed else RadarGreen
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = controllerInput,
+                        onValueChange = { controllerInput = it },
+                        placeholder = {
+                            Text("Roger Mayday, squawk 7700, descend 2700ft...", fontSize = 11.sp, color = RadarTextGray)
+                        },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.labelMedium.copy(color = RadarTextWhite),
+                        modifier = Modifier.weight(1f).testTag("ai_live_input")
+                    )
+
+                    IconButton(
+                        onClick = {
+                            if (controllerInput.isNotBlank() && !state.isLoading) {
+                                val msg = controllerInput
+                                controllerInput = ""
+                                onSubmitTransmission(msg)
+                            }
+                        },
+                        enabled = controllerInput.isNotBlank() && !state.isLoading,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .background(RadarCyan.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                            .testTag("ai_live_send_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Transmit", tint = RadarCyan)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmergencyTabButton(
     title: String,
     selected: Boolean,
@@ -177,18 +682,19 @@ private fun EmergencyTabButton(
 ) {
     Surface(
         modifier = modifier
-            .height(48.dp)
+            .height(44.dp)
             .clickable(onClick = onClick),
         color = if (selected) RadarRed.copy(alpha = 0.18f) else AtcSurface,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, if (selected) RadarRed else RadarCyan.copy(alpha = 0.25f))
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
             Text(
                 text = title,
                 color = if (selected) RadarRed else RadarTextGray,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }
@@ -235,7 +741,6 @@ private fun InteractiveEmergencySimTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Scenario Alert Card
         val badgeColor = if (scenario.severity == "MAYDAY") RadarRed else RadarAmber
         Card(
             modifier = Modifier.fillMaxWidth().testTag("emergency_scenario_card"),
@@ -338,7 +843,6 @@ private fun InteractiveEmergencySimTab(
             }
         }
 
-        // Quick Action Strategy Tokens
         Text(
             text = "ÇALT HEREKET ELEMENTLERI (basyp meýilnama goşuň):",
             color = RadarTextGray,
@@ -365,7 +869,6 @@ private fun InteractiveEmergencySimTab(
             }
         }
 
-        // Voice Push-to-Talk Button
         Button(
             onClick = {
                 if (isListening) {
@@ -412,7 +915,6 @@ private fun InteractiveEmergencySimTab(
             )
         }
 
-        // Strategy Input Box
         OutlinedTextField(
             value = strategyInput,
             onValueChange = { strategyInput = it },
@@ -449,7 +951,6 @@ private fun InteractiveEmergencySimTab(
             }
         )
 
-        // Evaluation Actions
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -501,7 +1002,6 @@ private fun InteractiveEmergencySimTab(
             }
         }
 
-        // Deterministic Checklist Evaluation Card
         AnimatedVisibility(visible = evalResult != null) {
             evalResult?.let { res ->
                 val accent = when {
@@ -594,7 +1094,6 @@ private fun InteractiveEmergencySimTab(
             }
         }
 
-        // AI Strategy Examiner Result
         if (strategyAiState !is AiStreamState.Idle) {
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("emergency_ai_eval_card"),

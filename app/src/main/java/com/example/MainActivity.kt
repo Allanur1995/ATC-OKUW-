@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
             val preAuthScope = rememberCoroutineScope()
             val selectedLanguage by prefsRepository.selectedLanguage
                 .collectAsStateWithLifecycle(initialValue = AppLanguage.TM)
+            val savedTraineeName by prefsRepository.customTraineeName
+                .collectAsStateWithLifecycle(initialValue = "")
             val isFirebaseConfigured = remember(appContext) {
                 try {
                     FirebaseApp.getApps(appContext).isNotEmpty() || FirebaseApp.initializeApp(appContext) != null
@@ -101,6 +103,10 @@ class MainActivity : ComponentActivity() {
                                 onSelectLanguage = { lang ->
                                     preAuthScope.launch { prefsRepository.setLanguage(lang) }
                                 },
+                                initialTraineeName = savedTraineeName,
+                                onSaveTraineeName = { entered ->
+                                    preAuthScope.launch { prefsRepository.setCustomTraineeName(entered) }
+                                },
                                 isFirebaseConfigured = isFirebaseConfigured,
                                 onContinueOffline = if (!isFirebaseConfigured) {
                                     { allowOfflineSession = true }
@@ -110,8 +116,12 @@ class MainActivity : ComponentActivity() {
                                 onAuthSuccess = {}
                             )
                         } else {
-                            val activeUid = currentUser?.uid ?: "local-utam-trainee"
-                            val activeName = currentUser?.displayName ?: "UTAM Dispetçer"
+                            val localSlug = savedTraineeName.trim().lowercase()
+                                .replace(Regex("[^a-z0-9]+"), "_")
+                                .trim('_')
+                            val activeUid = currentUser?.uid ?: if (localSlug.isNotEmpty()) "local_$localSlug" else "local-utam-trainee"
+                            val hasCustomName = savedTraineeName.isNotBlank()
+                            val activeName = if (hasCustomName) savedTraineeName else (currentUser?.displayName ?: "UTAM Dispetçer")
                             key(activeUid) {
                                 val context = LocalContext.current
                                 val scope = rememberCoroutineScope()
@@ -137,7 +147,8 @@ class MainActivity : ComponentActivity() {
                                                 prefsRepository = prefsRepository,
                                                 roomDatabase = com.example.data.AtcRoomDatabase.getDatabase(app),
                                                 currentUserId = activeUid,
-                                                initialDisplayName = activeName
+                                                initialDisplayName = activeName,
+                                                customNameOverride = hasCustomName
                                             )
                                         }
                                     }
@@ -156,6 +167,7 @@ class MainActivity : ComponentActivity() {
                                 val emergencyEvalResult by viewModel.emergencyEvalResult.collectAsStateWithLifecycle()
                                 val emergencyStrategyAiState by viewModel.emergencyStrategyAiState.collectAsStateWithLifecycle()
                                 val emergencyAiState by viewModel.emergencyAiState.collectAsStateWithLifecycle()
+                                val aiEmergencySimState by viewModel.aiEmergencySimState.collectAsStateWithLifecycle()
                                 val quizScore by viewModel.quizScore.collectAsStateWithLifecycle()
                                 val flightStrips by viewModel.flightStrips.collectAsStateWithLifecycle()
                                 val displayName by viewModel.displayName.collectAsStateWithLifecycle()
@@ -277,11 +289,15 @@ class MainActivity : ComponentActivity() {
                                             evalResult = emergencyEvalResult,
                                             strategyAiState = emergencyStrategyAiState,
                                             generatorAiState = emergencyAiState,
+                                            aiSimState = aiEmergencySimState,
                                             pointsMessage = lastPointsMessage,
                                             onNextRandomScenario = { viewModel.nextRandomEmergency() },
                                             onEvaluateStrategy = { strategy -> viewModel.evaluateEmergencyStrategy(strategy) },
                                             onRequestAiEvaluation = { strategy -> viewModel.requestAiEmergencyEvaluation(strategy) },
                                             onGenerateTopicScenario = { topic -> viewModel.generateAiEmergency(topic) },
+                                            onStartAiSim = { topic, role -> viewModel.startAiEmergencySimulator(topic, role) },
+                                            onSubmitAiSimTurn = { text -> viewModel.submitAiEmergencyTransmission(text) },
+                                            onResetAiSim = { viewModel.resetAiEmergencySimulator() },
                                             onClearResult = { viewModel.clearEmergencyResult() },
                                             onBack = { navController.popBackStack() }
                                         )

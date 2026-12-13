@@ -170,7 +170,29 @@ fun LeaderboardScreen(
             }
         }
 
-        if (!isFirebaseConfigured) {
+        if (isFirebaseConfigured) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = RadarCyan.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, RadarCyan.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.CloudDone, contentDescription = null, tint = RadarCyan, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "UTAM Umumy Bulut Bazasy • Ähli telefonlardan we kompýuterlerden birikilen dispetçerler",
+                        color = RadarCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        } else {
             Spacer(modifier = Modifier.height(10.dp))
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("offline_google_banner"),
@@ -183,7 +205,7 @@ fun LeaderboardScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Ýerli (Offline) Režim — Bulut Reýtingi üçin Google bilen giriň",
+                        text = "Ýerli (Offline) Režim — Umumy Bulut Reýtingi üçin Google bilen giriň",
                         color = RadarAmber,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold

@@ -42,7 +42,7 @@ service cloud.firestore {
 
     function isValidTrainingLog(data, userId) {
       return data.userId is string && data.userId == userId &&
-             data.module is string && data.module in ['QUIZ', 'PHRASEOLOGY', 'EMERGENCY'] &&
+             data.module is string && data.module in ['QUIZ', 'PHRASEOLOGY', 'EMERGENCY', 'TOWER', 'RADAR'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
              data.scoreAwarded is int && data.scoreAwarded >= 0 && data.scoreAwarded <= 500 &&
              data.passed is bool &&
@@ -51,7 +51,8 @@ service cloud.firestore {
 
     // Shared UTAM Dispatcher Leaderboard (No PII stored)
     match /leaderboard/{userId} {
-      allow get, list: if isSignedIn() && existing().visibility == 'public';
+      allow get: if isOwner(userId) || (isSignedIn() && resource != null && existing().visibility == 'public');
+      allow list: if isSignedIn() && existing().visibility == 'public';
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&

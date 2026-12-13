@@ -245,23 +245,30 @@ object AtcVoiceCommandParser {
             )
         }
 
+        val standMatch = Regex("""stand\s*(?:number\s*)?([1-9])""").find(norm)
+        val parsedStand = standMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+
         val action = when {
             norm.contains("go around") || norm.contains("missed approach") || norm.contains("уход") -> TowerActionType.GO_AROUND
             norm.contains("clear") && norm.contains("land") || norm.contains("посадку") -> TowerActionType.CLEAR_LAND
             norm.contains("takeoff") || norm.contains("take off") || norm.contains("взлет") || norm.contains("взлёт") -> TowerActionType.CLEAR_TAKEOFF
             norm.contains("line up") || norm.contains("wait") || norm.contains("исполнительный") -> TowerActionType.LINE_UP_WAIT
             norm.contains("hold short") || norm.contains("hold position") || norm.contains("stop") || norm.contains("стой") -> TowerActionType.HOLD_SHORT
-            norm.contains("apron") || norm.contains("stand") || norm.contains("gate") || norm.contains("стоянк") -> TowerActionType.TAXI_TO_APRON
+            (norm.contains("cross") || norm.contains("35r") || norm.contains("apron") || norm.contains("stand") || norm.contains("vacate") || norm.contains("стоянк")) && norm.contains("r1") -> TowerActionType.CROSS_35R_R1
+            (norm.contains("cross") || norm.contains("35r") || norm.contains("apron") || norm.contains("stand") || norm.contains("vacate") || norm.contains("стоянк")) && norm.contains("r2") -> TowerActionType.CROSS_35R_R2
+            (norm.contains("cross") || norm.contains("35r") || norm.contains("apron") || norm.contains("stand") || norm.contains("vacate") || norm.contains("стоянк")) && Regex("""\b(?:taxiway\s*)?a\b|\balfa\b|\balpha\b""").containsMatchIn(norm) -> TowerActionType.CROSS_35R_A
+            norm.contains("cross") || norm.contains("35r") || norm.contains("apron") || norm.contains("stand") || norm.contains("gate") || norm.contains("стоянк") -> TowerActionType.TAXI_TO_APRON
             norm.contains("taxi") || norm.contains("руление") -> TowerActionType.APPROVE_TAXI
             norm.contains("radar") || norm.contains("124") || norm.contains("круг") -> TowerActionType.HANDOFF_RADAR
             else -> null
         }
 
+        val standNote = if (parsedStand != null) " (Stand $parsedStand)" else ""
         return ParsedTowerVoiceCommand(
             aircraftId = target.id,
             callsign = target.callsign,
             action = action,
-            summary = if (action != null) "${target.callsign}: ${action.name}" else "Unrecognized Tower command",
+            summary = if (action != null) "${target.callsign}: ${action.name}$standNote" else "Unrecognized Tower command",
             understoodAnything = action != null
         )
     }
