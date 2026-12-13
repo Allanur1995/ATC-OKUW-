@@ -76,7 +76,8 @@ data class PhraseologyDrill(
     val quickTokens: List<String>,
     val rules: List<ProtocolCheckRule>,
     val forbiddenWords: List<Pair<String, String>>, // pattern -> warning explanation
-    val protocolDifferenceNote: String
+    val protocolDifferenceNote: String,
+    val category: String = "GENERAL"
 )
 
 data class RuleEvaluation(

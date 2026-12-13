@@ -9,8 +9,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
@@ -88,11 +91,21 @@ class MainActivity : ComponentActivity() {
                             initialValue = if (isFirebaseConfigured) Firebase.auth.currentUser else null
                         )
 
-                        if (isFirebaseConfigured && currentUser == null) {
+                        var allowOfflineSession by rememberSaveable { mutableStateOf(false) }
+
+                        if ((isFirebaseConfigured && currentUser == null) ||
+                            (!isFirebaseConfigured && !allowOfflineSession)
+                        ) {
                             AuthScreen(
                                 currentLanguage = selectedLanguage,
                                 onSelectLanguage = { lang ->
                                     preAuthScope.launch { prefsRepository.setLanguage(lang) }
+                                },
+                                isFirebaseConfigured = isFirebaseConfigured,
+                                onContinueOffline = if (!isFirebaseConfigured) {
+                                    { allowOfflineSession = true }
+                                } else {
+                                    null
                                 },
                                 onAuthSuccess = {}
                             )
@@ -307,12 +320,18 @@ class MainActivity : ComponentActivity() {
                                             myEntry = myEntry,
                                             leaderboardState = leaderboardState,
                                             trainingLogsState = trainingLogsState,
+                                            isFirebaseConfigured = isFirebaseConfigured,
+                                            onSignInWithGoogle = { allowOfflineSession = false },
                                             onUpdateDisplayName = { newName, cb -> viewModel.updateDisplayName(newName, cb) },
                                             onSignOut = {
-                                                signOutFromApp(
-                                                    credentialManager = credentialManager,
-                                                    scope = scope
-                                                )
+                                                if (isFirebaseConfigured) {
+                                                    signOutFromApp(
+                                                        credentialManager = credentialManager,
+                                                        scope = scope
+                                                    )
+                                                } else {
+                                                    allowOfflineSession = false
+                                                }
                                             },
                                             onBack = { navController.popBackStack() }
                                         )

@@ -12,6 +12,7 @@ object PhraseologyValidator {
         val normalized = rawInput
             .uppercase()
             .replace(Regex("[,.;:!?\"']"), " ")
+            .replace(Regex("\\bDECIMAL\\b"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 

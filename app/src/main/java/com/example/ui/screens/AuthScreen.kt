@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -44,6 +45,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private fun resolveDefaultWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier(
@@ -130,7 +137,8 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(context as Activity, request).credential
+            val hostContext: Context = context.findActivity() ?: context
+            val cred = credentialManager.getCredential(hostContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -177,6 +185,8 @@ fun signOutFromApp(
 fun AuthScreen(
     currentLanguage: AppLanguage = AppLanguage.TM,
     onSelectLanguage: (AppLanguage) -> Unit = {},
+    isFirebaseConfigured: Boolean = true,
+    onContinueOffline: (() -> Unit)? = null,
     onAuthSuccess: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -331,6 +341,32 @@ fun AuthScreen(
                             color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
+                        )
+                    }
+                }
+
+                if (!isFirebaseConfigured && onContinueOffline != null) {
+                    Text(
+                        text = "Bellik: Bu APK google-services.json bolmazdan ýygnaldy. Google bilen girmek üçin GitHub Secrets-e GOOGLE_SERVICES_JSON we DEBUG_KEYSTORE_BASE64 goşuň ýa-da AI Studio-dan APK ýükläň.",
+                        color = RadarAmber,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    OutlinedButton(
+                        onClick = onContinueOffline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("offline_continue_button"),
+                        border = BorderStroke(1.dp, RadarGreen.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = "Ýerli Režimde Dowam Et (Offline)",
+                            color = RadarGreen,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
                         )
                     }
                 }

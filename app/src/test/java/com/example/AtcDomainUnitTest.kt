@@ -278,4 +278,44 @@ class AtcDomainUnitTest {
         assertEquals(0, emptyStats.totalAttempts)
         assertEquals(0, emptyStats.compliantStreak)
     }
+
+    @Test
+    fun utamRealWorldArrivalSequenceDrillsValidateIcaoPhraseology() {
+        val utamDrills = UtamTrainingRepository.phraseologyDrills.filter { it.category == "UTAM_ARRIVAL" }
+        assertEquals(7, utamDrills.size)
+
+        // 1. Radar contact + SADAP 35A + 2700ft + TL 050 + QNH + Expect ILS 35L
+        val r1 = PhraseologyValidator.validate(
+            utamDrills[0],
+            "TUA127, Mary Radar, good morning, radar contact, descend altitude 2700 feet via SADAP 35A, runway in use 35L, transition level 050, QNH 1016 Mbar, expect ILS approach for runway 35L.",
+            AviationProtocol.ICAO
+        )
+        assertTrue(r1.isCompliant)
+        assertEquals(100, r1.scorePercent)
+
+        // 2. Wrong MSA (2100ft on 35L) triggers warning
+        val r1WrongAlt = PhraseologyValidator.validate(
+            utamDrills[0],
+            "TUA127 Mary Radar radar contact descend 2100 feet via SADAP 35A TL 050 QNH 1016 expect ILS 35L",
+            AviationProtocol.ICAO
+        )
+        assertFalse(r1WrongAlt.isCompliant)
+        assertTrue(r1WrongAlt.criticalWarnings.any { it.contains("2700 feet") })
+
+        // 3. 20 km handoff with comma frequency "122,2"
+        val r4 = PhraseologyValidator.validate(
+            utamDrills[3],
+            "TUA127, continue approach and contact Mary Tower 122,2",
+            AviationProtocol.ICAO
+        )
+        assertTrue(r4.isCompliant)
+
+        // 4. Tower crossing parallel RWY 35R to Stand 4
+        val r7 = PhraseologyValidator.validate(
+            utamDrills[6],
+            "TUA127, cross runway 35R via taxiway A, taxi to the apron, follow marshaller instructions, stand number 4.",
+            AviationProtocol.ICAO
+        )
+        assertTrue(r7.isCompliant)
+    }
 }

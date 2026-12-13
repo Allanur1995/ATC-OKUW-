@@ -239,10 +239,19 @@ private fun PhraseologyValidatorSection(
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
-    var drillIndex by remember { mutableIntStateOf(0) }
+    var selectedFilter by remember { mutableStateOf("UTAM_ARRIVAL") }
+    val filteredDrills = remember(drills, selectedFilter) {
+        when (selectedFilter) {
+            "UTAM_ARRIVAL" -> drills.filter { it.category == "UTAM_ARRIVAL" }.ifEmpty { drills }
+            "RADAR" -> drills.filter { it.station.contains("Radar", ignoreCase = true) }.ifEmpty { drills }
+            "TOWER" -> drills.filter { it.station.contains("Tower", ignoreCase = true) }.ifEmpty { drills }
+            else -> drills
+        }
+    }
+    var drillIndex by remember(selectedFilter) { mutableIntStateOf(0) }
     var userInput by remember { mutableStateOf("") }
     var permissionDeniedNote by remember { mutableStateOf<String?>(null) }
-    val currentDrill = drills[drillIndex]
+    val currentDrill = filteredDrills[drillIndex.coerceIn(0, filteredDrills.lastIndex)]
 
     val startVoiceCapture: () -> Unit = {
         permissionDeniedNote = null
@@ -268,6 +277,77 @@ private fun PhraseologyValidatorSection(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Drill Workflow Filter Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val filters = listOf(
+                "UTAM_ARRIVAL" to "UTAM Geliş Sikli (TUA127)",
+                "ALL" to "Ählisi (${drills.size})",
+                "RADAR" to "Mary Radar (124.0)",
+                "TOWER" to "Mary Tower (122.2)"
+            )
+            filters.forEach { (key, label) ->
+                val isSel = selectedFilter == key
+                FilterChip(
+                    selected = isSel,
+                    onClick = {
+                        selectedFilter = key
+                        drillIndex = 0
+                        userInput = ""
+                        onClearValidation()
+                    },
+                    label = {
+                        Text(
+                            text = label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    modifier = Modifier.testTag("filter_${key.lowercase()}"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = RadarCyan.copy(alpha = 0.22f),
+                        selectedLabelColor = RadarCyan,
+                        containerColor = AtcSurface,
+                        labelColor = RadarTextGray
+                    )
+                )
+            }
+        }
+
+        // Authentic UTAM Airspace & MSA Reference Card when UTAM Arrival Sequence is selected
+        AnimatedVisibility(visible = selectedFilter == "UTAM_ARRIVAL") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = RadarDarkBg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, RadarAmber.copy(alpha = 0.4f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "UTAM MARY RADAR (124.0) & TOWER (122.2) PARAMETRLERI",
+                        color = RadarAmber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "• Zona: 60 km / FL150 çenli • TL: FL050 • QNH (Mbar/hPa)\n" +
+                            "• Min. Howpsuz Beýiklik: 354° (RWY 35L) = 2,700 ft (SADAP 35A) | 174° (RWY 17R) = 2,100 ft (SADAP 17A)\n" +
+                            "• Aşgabatdan FL110 (70–80 km) → 30 km Approach → 20 km Tower 122.2 → Vacate A/R1/R2 → Cross 35R/17L → Stand 1–9",
+                        color = RadarTextGray,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+        }
+
         // Protocol Selector (ICAO vs FAA)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -311,7 +391,7 @@ private fun PhraseologyValidatorSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "DRILL ${drillIndex + 1} / ${drills.size} • ${currentDrill.station}",
+                text = "DRILL ${drillIndex + 1} / ${filteredDrills.size} • ${currentDrill.station}",
                 style = MaterialTheme.typography.labelMedium,
                 color = RadarAmber
             )
@@ -319,7 +399,7 @@ private fun PhraseologyValidatorSection(
                 OutlinedButton(
                     onClick = {
                         voiceController.stopSpeaking()
-                        drillIndex = if (drillIndex == 0) drills.lastIndex else drillIndex - 1
+                        drillIndex = if (drillIndex == 0) filteredDrills.lastIndex else drillIndex - 1
                         userInput = ""
                         onClearValidation()
                     },
@@ -332,7 +412,7 @@ private fun PhraseologyValidatorSection(
                 OutlinedButton(
                     onClick = {
                         voiceController.stopSpeaking()
-                        drillIndex = (drillIndex + 1) % drills.size
+                        drillIndex = (drillIndex + 1) % filteredDrills.size
                         userInput = ""
                         onClearValidation()
                     },

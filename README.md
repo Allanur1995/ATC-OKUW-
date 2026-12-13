@@ -23,3 +23,9 @@ Awiadispetçerler we uçuş dispetçerleri üçin **Mary Halkara Howa Menzili (U
 3. Aşakda **Artifacts** bölümindäki **`ATC-Pro-Okuw-UTAM-debug-apk`** faýlyny göçürip alyň.
 4. Göçürilen `.zip` faýlyny telefonyňyzyň faýl dolandyryjysynda (Files / Provodnik) **açyň (Extract/Unzip ediň)**.
 5. Içindäki **`app-debug.apk`** faýlyna basyp programmaňyzy gurnaň!
+
+### Google bilen girmek (Google Sign-In) üçin möhüm bellik:
+- AI Studio-nyň içindäki sazlamalardan göni APK döretseňiz (Settings → Build APK), **Google bilen girmek** derrew işleýär.
+- GitHub-da ýygnalýan APK-da hem **Google bilen girmek** işlemegi üçin GitHub repositoriýaňyzda **Settings → Secrets and variables → Actions** bölümine şu iki syry (secret) goşuň:
+  - `GOOGLE_SERVICES_JSON`: `app/google-services.json` faýlynyň mazmuny
+  - `DEBUG_KEYSTORE_BASE64`: `debug.keystore.base64` faýlynyň mazmuny

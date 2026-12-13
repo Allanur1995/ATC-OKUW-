@@ -33,6 +33,8 @@ fun LeaderboardScreen(
     myEntry: LeaderboardEntry?,
     leaderboardState: UiState<List<LeaderboardEntry>>,
     trainingLogsState: UiState<List<TrainingLog>>,
+    isFirebaseConfigured: Boolean = true,
+    onSignInWithGoogle: () -> Unit = {},
     onUpdateDisplayName: (String, (Boolean, String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit
@@ -164,6 +166,36 @@ fun LeaderboardScreen(
                     ProfileStatPill("Synag (+10)", "${myEntry?.quizCorrectCount ?: 0}", RadarCyan)
                     ProfileStatPill("R/T (+15)", "${myEntry?.phraseologyPassCount ?: 0}", RadarGreen)
                     ProfileStatPill("Awariýa (+25)", "${myEntry?.emergencyPassCount ?: 0}", RadarRed)
+                }
+            }
+        }
+
+        if (!isFirebaseConfigured) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("offline_google_banner"),
+                colors = CardDefaults.cardColors(containerColor = RadarAmber.copy(alpha = 0.14f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, RadarAmber.copy(alpha = 0.55f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Ýerli (Offline) Režim — Bulut Reýtingi üçin Google bilen giriň",
+                        color = RadarAmber,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Button(
+                        onClick = onSignInWithGoogle,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RadarCyan),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(s.signInGoogle, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
                 }
             }
         }

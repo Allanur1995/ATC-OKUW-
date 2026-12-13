@@ -10,6 +10,11 @@ object UtamTrainingRepository {
     const val AIRPORT_ELEVATION_FT = 728
     const val AIRPORT_ELEVATION_M = 222
     const val TRANSITION_ALT_FT = 6000
+    const val TRANSITION_LEVEL = "FL050"
+    const val RADAR_ZONE_RADIUS_KM = 60
+    const val RADAR_CEILING_FL = 150
+    const val MSA_RWY_35L_FT = 2700 // Heading 354°
+    const val MSA_RWY_17R_FT = 2100 // Heading 174°
 
     val utamRunways = listOf(
         UtamRunwayInfo(
@@ -84,22 +89,31 @@ object UtamTrainingRepository {
         // RADAR / TMA
         UtamChartProcedure(
             id = "radar_tma",
-            name = "MARY TMA RADAR VECTORING",
+            name = "MARY RADAR ZONE (60 KM / FL150)",
             type = UtamChartType.RADAR,
-            runway = "17R/35L & 17L/35R",
-            waypoints = listOf("TELMI", "ARKEK", "LUNEB", "BASVO"),
-            altitudeConstraint = "TA 6,000 ft / TL FL050 • MVA 2,500 ft",
-            description = "Mary Radar (124.000 MHz): 40 NM TMA surveillance, 5 NM horizontal / 1,000 ft vertical separation."
+            runway = "17R (174°) / 35L (354°)",
+            waypoints = listOf("SADAP", "TELMI", "ARKEK", "LUNEB", "BASVO"),
+            altitudeConstraint = "Zone 60 km / FL150 • MSA 2,700 ft (354°) / 2,100 ft (174°) • TL FL050",
+            description = "Mary Radar (124.000 MHz): 60 km radius up to FL150. Ashgabat FL110 arrivals enter at 70–80 km; 30 km approach clearance; 20 km handoff to Mary Tower 122.2 MHz."
         ),
         // APPROACH
         UtamChartProcedure(
             id = "app_ils35l",
-            name = "ILS / DME RWY 35L (IML 111.50)",
+            name = "ILS RWY 35L (CRS 354° • 2,700 ft)",
             type = UtamChartType.APPROACH,
             runway = "35L (3,800m)",
-            waypoints = listOf("MR"),
-            altitudeConstraint = "FAF 8.0 NM at 2,700 ft • DA(H) 928(200) ft • Missed: Climb 4,000 ft",
-            description = "Final Approach Course 350° (3.0° GP). Outer Marker LOM 'MR' 439.0 kHz at 3.0 NM South. HIALS Cat I."
+            waypoints = listOf("SADAP", "MR"),
+            altitudeConstraint = "MSA 2,700 ft (CRS 354°) • TL FL050 • 30 km Cleared ILS • 20 km Tower 122.2",
+            description = "Inbound via SADAP 35A → 2,700 ft QNH (Mbar). At 30 km: Cleared ILS RWY 35L, report established localizer. At 20 km: Continue approach, contact Mary Tower 122.2."
+        ),
+        UtamChartProcedure(
+            id = "app_ndb17r",
+            name = "NDB RWY 17R (CRS 174° • 2,100 ft)",
+            type = UtamChartType.APPROACH,
+            runway = "17R (3,800m)",
+            waypoints = listOf("SADAP", "MR"),
+            altitudeConstraint = "MSA 2,100 ft (CRS 174°) • TL FL050 • 30 km Cleared NDB • 20 km Tower 122.2",
+            description = "Inbound via SADAP 17A → 2,100 ft QNH (Mbar). At 30 km: Cleared NDB RWY 17R, report RWY 17R in sight. At 20 km: Contact Mary Tower 122.2."
         ),
         UtamChartProcedure(
             id = "app_ils35r",
@@ -111,6 +125,15 @@ object UtamTrainingRepository {
             description = "Parallel Runway 35R ILS 109.700 MHz, Course 350°, non-precision NDB fallback via MR 439.0 kHz."
         ),
         // ARRIVALS (STAR)
+        UtamChartProcedure(
+            id = "star_sadap_arr",
+            name = "SADAP 35A / SADAP 17A (UTAA Arrival)",
+            type = UtamChartType.ARRIVAL,
+            runway = "35L (354°) / 17R (174°)",
+            waypoints = listOf("SADAP", "MR"),
+            altitudeConstraint = "Entry 70–80 km FL110 → SADAP 35A (2,700 ft) or SADAP 17A (2,100 ft)",
+            description = "Primary Ashgabat (UTAA) arrival routing into Mary Radar 60 km zone. Transition Level 050, QNH in Mbar/hPa."
+        ),
         UtamChartProcedure(
             id = "star_luneb35a",
             name = "LUNEB 35A / 17A (STAR NE)",
@@ -407,6 +430,178 @@ object UtamTrainingRepository {
                 "\\bSTANDBY\\b" to "CRITICAL: Never tell a MAYDAY aircraft to 'STANDBY'!"
             ),
             protocolDifferenceNote = "During MAYDAY, minimize non-essential transmissions, impose radio silence if necessary ('STOP TRANSMITTING, MAYDAY'), and prioritize straight-in approach."
+        ),
+        PhraseologyDrill(
+            id = 7,
+            phase = "1/7 • UTAM Radar Contact & SADAP 35A (RWY 35L)",
+            station = "Mary Radar 124.000 MHz",
+            scenarioContext = "Mary Radar zone (60 km / FL150). TUA127 inbound from Ashgabat at 75 km descending FL110 requests ILS 35L (heading 354°, MSA 2700 ft). Give radar contact, descend 2700 ft via SADAP 35A, Runway 35L, Transition Level 050, QNH 1016 Mbar, expect ILS RWY 35L.",
+            pilotMessage = "\"Mary Radar, TUA127, good morning, descending FL110, weather information on board, request ILS 35L.\"",
+            expectedIcaoExample = "TUA127, Mary Radar, good morning, radar contact, descend altitude 2700 feet via SADAP 35A, runway in use 35L, transition level 050, QNH 1016 Mbar, expect ILS approach for runway 35L.",
+            expectedFaaExample = "TUA127, Mary Approach, radar contact, descend and maintain 2700 via SADAP 35A, runway 35L in use, altimeter 3000, expect ILS runway 35L approach.",
+            quickTokens = listOf(
+                "TUA127", "MARY RADAR", "GOOD MORNING", "RADAR CONTACT",
+                "DESCEND ALTITUDE 2700 FEET", "VIA SADAP 35A",
+                "RUNWAY IN USE 35L", "TRANSITION LEVEL 050", "QNH 1016 MBAR", "EXPECT ILS APPROACH RUNWAY 35L"
+            ),
+            rules = listOf(
+                ProtocolCheckRule("callsign", "Callsign & Unit (TUA127 / Mary Radar)", "(TUA\\s*127|TURKMENISTAN\\s*127)", hint = "Address TUA127 and identify Mary Radar."),
+                ProtocolCheckRule("radar_contact", "Radar Contact Confirmation", "RADAR\\s+CONTACT", hint = "Confirm 'RADAR CONTACT' upon entry into the 60 km zone."),
+                ProtocolCheckRule("alt_2700", "MSA Descent 2,700 ft (CRS 354°)", "(2[\\s,]*700|TWO\\s+THOUSAND\\s+SEVEN\\s+HUNDRED)", hint = "Minimum safe altitude for RWY 35L (354°) is 2700 feet."),
+                ProtocolCheckRule("star_sadap", "STAR Route (SADAP 35A)", "SADAP\\s*35A", hint = "Assign arrival 'VIA SADAP 35A'."),
+                ProtocolCheckRule("tl_qnh", "Transition Level 050 & QNH (ICAO)", "(TRANSITION\\s+LEVEL\\s*0?50|TL\\s*0?50).*QNH|QNH.*(TRANSITION\\s+LEVEL\\s*0?50|TL\\s*0?50)", requiredFor = setOf(AviationProtocol.ICAO), hint = "State 'TRANSITION LEVEL 050' and 'QNH ... Mbar/hPa'."),
+                ProtocolCheckRule("expect_ils", "Expect ILS Runway 35L", "(EXPECT\\s+ILS|ILS).*35L", hint = "Advise 'EXPECT ILS APPROACH FOR RUNWAY 35L'.")
+            ),
+            forbiddenWords = listOf(
+                "\\b2100\\b" to "ALTITUDE WARNING: 2100 feet is for RWY 17R (174°)! For RWY 35L (354°), minimum safe altitude is 2700 feet.",
+                "\\bCLEARED\\s+TO\\s+LAND\\b" to "PREMATURE CLEARANCE: Mary Radar does not issue landing clearance at 75 km — only Mary Tower (122.2) clears to land."
+            ),
+            protocolDifferenceNote = "UTAM Mary Radar zone covers 60 km up to FL150. Inbound from Ashgabat (FL110) on heading 354° uses 2,700 ft via SADAP 35A, Transition Level 050, and QNH in Mbar/hPa.",
+            category = "UTAM_ARRIVAL"
+        ),
+        PhraseologyDrill(
+            id = 8,
+            phase = "2/7 • UTAM Radar Arrival & SADAP 17A (NDB 17R)",
+            station = "Mary Radar 124.000 MHz",
+            scenarioContext = "Wind favors Runway 17R (heading 174°, MSA 2100 ft). TUA127 inbound descending FL110 requests NDB 17R. Issue radar contact, descend 2100 ft via SADAP 17A, RWY 17R, TL 050, QNH 1015 Mbar, expect NDB 17R.",
+            pilotMessage = "\"Mary Radar, TUA127, good day, descending FL110, weather information on board, request NDB 17R.\"",
+            expectedIcaoExample = "TUA127, Mary Radar, good day, radar contact, descend altitude 2100 feet via SADAP 17A, runway in use 17R, transition level 050, QNH 1015 Mbar, expect NDB approach for runway 17R.",
+            expectedFaaExample = "TUA127, Mary Approach, radar contact, descend and maintain 2100 via SADAP 17A, runway 17R in use, altimeter 2997, expect NDB runway 17R approach.",
+            quickTokens = listOf(
+                "TUA127", "MARY RADAR", "RADAR CONTACT",
+                "DESCEND ALTITUDE 2100 FEET", "VIA SADAP 17A",
+                "RUNWAY IN USE 17R", "TRANSITION LEVEL 050", "QNH 1015 MBAR", "EXPECT NDB APPROACH RUNWAY 17R"
+            ),
+            rules = listOf(
+                ProtocolCheckRule("callsign", "Callsign (TUA127)", "(TUA\\s*127|TURKMENISTAN\\s*127)", hint = "Address TUA127."),
+                ProtocolCheckRule("radar_contact", "Radar Contact", "RADAR\\s+CONTACT", hint = "Confirm 'RADAR CONTACT'."),
+                ProtocolCheckRule("alt_2100", "MSA Descent 2,100 ft (CRS 174°)", "(2[\\s,]*100|TWO\\s+THOUSAND\\s+ONE\\s+HUNDRED)", hint = "Minimum safe altitude for RWY 17R (174°) is 2100 feet."),
+                ProtocolCheckRule("star_sadap17", "STAR Route (SADAP 17A)", "SADAP\\s*17A", hint = "Assign 'VIA SADAP 17A'."),
+                ProtocolCheckRule("rwy_17r", "Runway 17R & Expect NDB", "17R.*NDB|NDB.*17R", hint = "Specify Runway in use 17R and Expect NDB approach.")
+            ),
+            forbiddenWords = listOf(
+                "\\bSADAP\\s*35A\\b" to "PROCEDURE MISMATCH: Runway 17R uses SADAP 17A (not SADAP 35A)."
+            ),
+            protocolDifferenceNote = "For Runway 17R (heading 174°), UTAM minimum safe altitude is 2,100 feet via SADAP 17A with NDB approach.",
+            category = "UTAM_ARRIVAL"
+        ),
+        PhraseologyDrill(
+            id = 9,
+            phase = "3/7 • UTAM 30 km Approach Clearance",
+            station = "Mary Radar 124.000 MHz",
+            scenarioContext = "TUA127 completed SADAP 35A turn and is now 30 km from Runway 35L at 2700 ft. Clear ILS approach for Runway 35L and instruct pilot to report established on localizer (or for NDB 17R: report runway in sight).",
+            pilotMessage = "\"Mary Radar, TUA127, 30 kilometers from touchdown, maintaining 2700 feet.\"",
+            expectedIcaoExample = "TUA127, Mary Radar, cleared ILS approach for runway 35L, report established localizer.",
+            expectedFaaExample = "TUA127, Mary Approach, cleared ILS runway 35L approach, report established on localizer.",
+            quickTokens = listOf(
+                "TUA127", "MARY RADAR", "CLEARED ILS APPROACH",
+                "FOR RUNWAY 35L", "REPORT ESTABLISHED LOCALIZER",
+                "CLEARED NDB APPROACH", "RUNWAY 17R", "REPORT RUNWAY IN SIGHT"
+            ),
+            rules = listOf(
+                ProtocolCheckRule("callsign", "Callsign (TUA127)", "(TUA\\s*127|TURKMENISTAN\\s*127)", hint = "Address TUA127."),
+                ProtocolCheckRule("cleared_app", "Approach Clearance (ILS 35L / NDB 17R)", "CLEARED\\s+(ILS|NDB).*?(35L|17R)", hint = "Issue 'CLEARED ILS [OR NDB] APPROACH FOR RUNWAY 35L [OR 17R]'."),
+                ProtocolCheckRule("report_est", "Report Localizer / Runway in Sight", "(REPORT.*(ESTABLISH|LOCALI[ZS]ER|IN\\s+SIGHT|INSIDE))", hint = "Instruct 'REPORT ESTABLISHED LOCALIZER' (or 'REPORT RWY 17R IN SIGHT').")
+            ),
+            forbiddenWords = listOf(
+                "\\bCLEARED\\s+TO\\s+LAND\\b" to "SEPARATION RULE: At 30 km, Mary Radar issues approach clearance only — Tower 122.2 issues landing clearance."
+            ),
+            protocolDifferenceNote = "At 30 km from UTAM, Mary Radar issues the instrument approach clearance and requests 'Report established localizer' (ILS 35L) or 'Report RWY 17R in sight' (NDB 17R).",
+            category = "UTAM_ARRIVAL"
+        ),
+        PhraseologyDrill(
+            id = 10,
+            phase = "4/7 • UTAM 20 km Handoff to Mary Tower 122.2",
+            station = "Mary Radar 124.000 MHz",
+            scenarioContext = "At 20 km on final Runway 35L, TUA127 reports established on the localizer. Instruct crew to continue approach and contact Mary Tower on 122.2 MHz.",
+            pilotMessage = "\"Mary Radar, TUA127, established on localizer, final 35L, 20 kilometers.\"",
+            expectedIcaoExample = "TUA127, continue approach, contact Mary Tower 122.2.",
+            expectedFaaExample = "TUA127, continue approach, contact Mary Tower 122.2.",
+            quickTokens = listOf(
+                "TUA127", "CONTINUE APPROACH", "AND", "CONTACT MARY TOWER", "122.2"
+            ),
+            rules = listOf(
+                ProtocolCheckRule("callsign", "Callsign (TUA127)", "(TUA\\s*127|TURKMENISTAN\\s*127)", hint = "Address TUA127."),
+                ProtocolCheckRule("continue", "Continue Approach Instruction", "CONTINUE\\s+APPROACH", hint = "State 'CONTINUE APPROACH' before frequency handoff."),
+                ProtocolCheckRule("tower_freq", "Contact Mary Tower 122.2", "(CONTACT|TOWER).*122[\\s.,]*2", hint = "Transfer to 'MARY TOWER 122.2'.")
+            ),
+            forbiddenWords = listOf(
+                "\\bCLEARED\\s+TO\\s+LAND\\b" to "HANDOFF RULE: Radar controller transfers to Mary Tower 122.2 — do not clear to land on Radar frequency."
+            ),
+            protocolDifferenceNote = "At 20 km final at UTAM, Radar hands off traffic to Mary Tower on 122.200 MHz with 'Continue approach, contact Mary Tower 122.2'.",
+            category = "UTAM_ARRIVAL"
+        ),
+        PhraseologyDrill(
+            id = 11,
+            phase = "5/7 • Mary Tower Landing Clearance (122.2)",
+            station = "Mary Tower 122.200 MHz",
+            scenarioContext = "TUA127 calls Mary Tower (122.2) on final Runway 35L. Surface wind is 350 degrees 10 knots. Greet crew and clear TUA127 to land on Runway 35L.",
+            pilotMessage = "\"Mary Tower, TUA127, good morning, final 35L.\"",
+            expectedIcaoExample = "TUA127, Mary Tower, good morning, surface wind 350 degrees 10 knots, cleared to land runway 35L.",
+            expectedFaaExample = "TUA127, Mary Tower, wind 350 at 10, runway 35L, cleared to land.",
+            quickTokens = listOf(
+                "TUA127", "MARY TOWER", "GOOD MORNING",
+                "SURFACE WIND 350 DEGREES 10 KNOTS", "CLEARED TO LAND", "RUNWAY 35L"
+            ),
+            rules = listOf(
+                ProtocolCheckRule("callsign", "Callsign (TUA127)", "(TUA\\s*127|TURKMENISTAN\\s*127)", hint = "Address TUA127."),
+                ProtocolCheckRule("wind", "Surface Wind (350° / 10 kt)", "(WIND|SURFACE\\s+WIND).*350.*10", hint = "Include actual surface wind direction and speed (350 degrees 10 knots)."),
+                ProtocolCheckRule("rwy", "Runway Designator (35L / 17R)", "(35L|17R)", hint = "Specify Runway 35L (or 17R)."),
+                ProtocolCheckRule("land", "Landing Clearance ('CLEARED TO LAND')", "CLEARED\\s+TO\\s+LAND", hint = "Use exact phrase 'CLEARED TO LAND'.")
+            ),
+            forbiddenWords = listOf(
+                "\\bLAND\\s+AT\\s+YOUR\\s+DISCRETION\\b" to "IFR/Tower traffic at UTAM requires explicit 'CLEARED TO LAND' with surface wind."
+            ),
+            protocolDifferenceNote = "UTAM Mary Tower always passes current surface wind (degrees + knots or m/s) immediately before 'CLEARED TO LAND RWY 35L/17R'.",
+            category = "UTAM_ARRIVAL"
+        ),
+        PhraseologyDrill(
+            id = 12,
+            phase = "6/7 • UTAM Touchdown Time, Backtrack & Vacate",
+            station = "Mary Tower 122.200 MHz",
+            scenarioContext = "TUA127 touched down on Runway 35L at minute 19. Give landing time ('on the ground at 19'), instruct taxi backtrack, and vacate runway via taxiway A (or R1 / R2).",
+            pilotMessage = "\"Mary Tower, TUA127, slowing down on runway 35L.\"",
+            expectedIcaoExample = "TUA127, on the ground at 19, taxi backtrack, vacate the runway via taxiway A.",
+            expectedFaaExample = "TUA127, landing time 19, back-taxi runway 35L, exit via taxiway A.",
+            quickTokens = listOf(
+                "TUA127", "ON THE GROUND AT 19", "TAXI BACKTRACK",
+                "VACATE THE RUNWAY", "VIA TAXIWAY A", "VIA TAXIWAY R1", "VIA TAXIWAY R2"
+            ),
+            rules = listOf(
+                ProtocolCheckRule("callsign", "Callsign (TUA127)", "(TUA\\s*127|TURKMENISTAN\\s*127)", hint = "Address TUA127."),
+                ProtocolCheckRule("ground_time", "Touchdown Time ('ON THE GROUND AT 19')", "(ON\\s+THE\\s+GROUND|LANDING\\s+TIME|TOUCHDOWN).*19", hint = "Provide official landing minute ('ON THE GROUND AT 19')."),
+                ProtocolCheckRule("backtrack", "Backtrack Instruction ('TAXI BACKTRACK')", "(BACKTRACK|BACK\\s*TAXI)", hint = "Instruct 'TAXI BACKTRACK' on active runway."),
+                ProtocolCheckRule("vacate", "Vacate via Taxiway A / R1 / R2", "(VACATE|EXIT).*(TAXIWAY|TWY)?\\s*(A|R1|R2)\\b", hint = "Specify exit taxiway ('VIA TAXIWAY A', 'R1', or 'R2').")
+            ),
+            forbiddenWords = listOf(
+                "\\bCROSS\\b" to "RUNWAY SAFETY: Issue backtrack/vacate first before clearing crossing of parallel Runway 35R/17L!"
+            ),
+            protocolDifferenceNote = "At UTAM, Mary Tower confirms exact landing minute ('on the ground at ...') and instructs backtrack & runway vacation via A, R1, or R2.",
+            category = "UTAM_ARRIVAL"
+        ),
+        PhraseologyDrill(
+            id = 13,
+            phase = "7/7 • UTAM Cross RWY 35R/17L & Taxi to Stand 1–9",
+            station = "Mary Tower 122.200 MHz",
+            scenarioContext = "TUA127 vacated Runway 35L via taxiway A and holds short of parallel Runway 35R (17L). Clear crossing Runway 35R via taxiway A, taxi to apron, follow marshaller instructions, Stand 4.",
+            pilotMessage = "\"Mary Tower, TUA127, runway 35L vacated via A, holding short of runway 35R.\"",
+            expectedIcaoExample = "TUA127, cross runway 35R via taxiway A, taxi to the apron, follow marshaller instructions, stand number 4.",
+            expectedFaaExample = "TUA127, cross runway 35R at taxiway A, taxi to the ramp, follow marshaller, gate 4.",
+            quickTokens = listOf(
+                "TUA127", "CROSS RUNWAY 35R", "VIA TAXIWAY A",
+                "TAXI TO THE APRON", "FOLLOW MARSHALLER INSTRUCTIONS", "STAND NUMBER 4"
+            ),
+            rules = listOf(
+                ProtocolCheckRule("callsign", "Callsign (TUA127)", "(TUA\\s*127|TURKMENISTAN\\s*127)", hint = "Address TUA127."),
+                ProtocolCheckRule("cross_rwy", "Explicit Runway Crossing (CROSS RWY 35R / 17L)", "CROSS\\s+(RWY|RUNWAY)\\s*(35R|17L)", hint = "Explicitly clear crossing parallel Runway 35R (or 17L)."),
+                ProtocolCheckRule("twy", "Crossing Taxiway (A / R1 / R2)", "(VIA\\s+(TAXIWAY|TWY)?\\s*(A|R1|R2)\\b|TAXIWAY\\s*(A|R1|R2)\\b|\\b(R1|R2)\\b)", hint = "Specify crossing taxiway A, R1, or R2."),
+                ProtocolCheckRule("apron_stand", "Apron, Marshaller & Stand 1–9", "(APRON|RAMP).*?(MARSHALLER|STAND\\s*(NUMBER)?\\s*[1-9])", hint = "Instruct 'TAXI TO THE APRON, FOLLOW MARSHALLER INSTRUCTIONS, STAND NUMBER [1-9]'.")
+            ),
+            forbiddenWords = listOf(
+                "^((?!\\bCROSS\\b).)*\\bTAXI\\s+TO\\s+THE\\s+APRON\\b(?!.*\\bCROSS\\b)" to "RUNWAY INCURSION HAZARD: Never clear taxi to the apron across 35R/17L without an explicit 'CROSS RUNWAY 35R/17L' clearance!"
+            ),
+            protocolDifferenceNote = "Because UTAM's apron sits across parallel Runway 17L/35R, Tower must issue explicit 'CROSS RUNWAY 35R (17L) VIA TAXIWAY A/R1/R2' followed by marshaller and Stand 1–9.",
+            category = "UTAM_ARRIVAL"
         )
     )
 
